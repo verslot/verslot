@@ -46,6 +46,14 @@ jobs:
         shell: pwsh
         run: .github/scripts/test-release-draft.ps1
 
+      - uses: astral-sh/setup-uv@v9
+        with:
+          version: '0.13.10'
+          python-version: '3.12'
+
+      - name: Test pre-release preparation
+        run: uv run python -B -m unittest discover -s scripts/tests
+
   fmt:
     runs-on: ubuntu-latest
 

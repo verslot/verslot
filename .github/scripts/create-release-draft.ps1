@@ -82,7 +82,7 @@ if ($ci.Count -ne 1) { throw 'No successful main CI run was found for the tagged
 $changelogPath = Join-Path $env:GITHUB_WORKSPACE 'CHANGELOG.md'
 $changelog = [IO.File]::ReadAllText($changelogPath)
 $escapedVersion = [regex]::Escape($version)
-# Match both the existing vX.Y.Z headings and release-plz's version links.
+# Match both vX.Y.Z headings and Markdown-linked version headings.
 $versionHeading = "(?:v$escapedVersion|\[$escapedVersion\](?:\([^\r\n)]+\))?)"
 $sections = [regex]::Matches($changelog, "(?ms)^##[ \t]+$versionHeading(?=\s|\z)[^\r\n]*(?<body>.*?)(?=^##[ \t]+|\z)")
 if ($sections.Count -ne 1) { throw "Expected exactly one CHANGELOG.md section for $tag" }

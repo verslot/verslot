@@ -129,8 +129,8 @@ Examples:
 ## Changelog
 
 Record user-visible changes in Conventional Commits. Leave `CHANGELOG.md` to
-versioned release entries and omit an `Unreleased` section. Generate each new
-version section with release-plz when preparing a release as described in
+versioned release entries and omit an `Unreleased` section. Add each new
+version section when preparing a release as described in
 [CONTRIBUTING.md](CONTRIBUTING.md#release-procedure).
 
 ## Agent skills
