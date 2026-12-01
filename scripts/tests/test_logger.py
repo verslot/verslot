@@ -80,6 +80,21 @@ class LoggerTests(unittest.TestCase):
             "  Ordinary output\n\x1b[2m  Secondary output\n  Second line\x1b[22m\n",
         )
 
+    def test_style_extra_formats_prefix_and_message(self):
+        for style, start, reset in (
+            ("dim", 2, 22),
+            ("green", 32, 39),
+            ("yellow", 33, 39),
+            ("red", 31, 39),
+            ("cyan", 36, 39),
+        ):
+            with self.subTest(style=style):
+                output = TerminalOutput()
+                with patch("logger.os.environ", {"TERM": "xterm"}):
+                    with redirect_stdout(output):
+                        logger.info("Message", extra={"prefix": "> ", "style": style})
+                self.assertEqual(output.getvalue(), f"\x1b[{start}m> Message\x1b[{reset}m\n")
+
     def test_no_color_and_dumb_terminals_disable_gray(self):
         for environment in ({"NO_COLOR": "1"}, {"TERM": "dumb"}):
             with self.subTest(environment=environment):
@@ -97,7 +112,7 @@ class LoggerTests(unittest.TestCase):
                 logger.dim("Secondary output")
         records = [call.args[0] for call in emit_record.call_args_list]
         self.assertEqual([record.levelno for record in records], [logging.INFO, logging.INFO])
-        self.assertEqual([record.style for record in records], ["info", "dim"])
+        self.assertEqual([getattr(record, "style", "") for record in records], ["", "dim"])
         self.assertEqual(
             [record.getMessage() for record in records],
             ["Ordinary output", "Secondary output"],

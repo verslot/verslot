@@ -62,8 +62,6 @@ def prepare_release(repository: Path, dry_run: bool) -> None:
             f"Version mismatch: tag={tag}, project={project_version}, calculated={target_version}"
         )
 
-    logger.command("pre-release --dry-run")
-
     if level == "none":
         logger.info("No release needed.")
         return
@@ -78,7 +76,6 @@ def prepare_release(repository: Path, dry_run: bool) -> None:
             contents["CHANGELOG.md"], target_version, changes
         )
         logger.info(f"Release v{target_version} is already prepared; no files changed.")
-        logger.info(section)
         return
 
     changelog, section = insert_release_section(
@@ -107,4 +104,5 @@ def prepare_release(repository: Path, dry_run: bool) -> None:
         return
     write_release_files(updates, originals)
 
-    logger.info(f"Prepared release v{target_version}.")
+    logger.info("")
+    logger.success(f"Prepared release v{target_version}")
