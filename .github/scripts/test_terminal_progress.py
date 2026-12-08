@@ -10,7 +10,8 @@ class ReporterOutputTests(unittest.TestCase):
         target = "node@18.20.8"
         stages = "Resolving node@18\n"
         stages += "\n".join(
-            f"{stage} {target}" for stage in ["Fetching checksums", "Downloading", "Verifying"]
+            f"{stage} {target}"
+            for stage in ["Fetching checksums", "Downloading", "Verifying"]
         )
         if mode == "pty":
             amounts = (
@@ -42,9 +43,11 @@ class ReporterOutputTests(unittest.TestCase):
     def test_rejects_missing_resolution_or_target(self):
         for mode in ["pty", "redirected"]:
             for removed in ["Resolving node@18", " node@18.20.8"]:
-                with self.subTest(mode=mode, removed=removed):
-                    with self.assertRaises(AssertionError):
-                        self.check(mode, self.output(mode).replace(removed, ""))
+                with (
+                    self.subTest(mode=mode, removed=removed),
+                    self.assertRaises(AssertionError),
+                ):
+                    self.check(mode, self.output(mode).replace(removed, ""))
 
     def test_rejects_a_spinner_that_does_not_advance_at_the_same_byte_count(self):
         output = self.output("pty").replace("⠙", "⠋")

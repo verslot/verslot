@@ -33,7 +33,7 @@ to pass before merging a pull request.
 Link the Issue in the PR (for example, `Closes #123`), describe resulting behavior,
 and record actual validation and any limitations. Update README when usage changes.
 Describe user-visible changes in Conventional Commits. The commit format is
-`<type>(<scope>): <imperative description>`, with lowercase type/scope and a concise
+`<type>(<scope>): <imperative description>`, with a lowercase type and a concise
 subject. Inspect the staged diff before committing.
 
 Pure documentation changes need no Cargo checks. Code changes and every version

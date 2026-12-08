@@ -1,8 +1,8 @@
 """Read release tags and commit messages without mutating the repository."""
 
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 from bump_version import VERSION_PATTERN, Version
 
@@ -10,6 +10,7 @@ from bump_version import VERSION_PATTERN, Version
 def read_git_output(repository: Path, *arguments: str) -> str:
     result = subprocess.run(
         ["git", "-C", str(repository), *arguments],
+        check=False,
         capture_output=True,
         encoding="utf-8",
     )
@@ -19,9 +20,14 @@ def read_git_output(repository: Path, *arguments: str) -> str:
 
 
 def find_release_baseline(repository: Path) -> tuple[str, Version]:
-    if read_git_output(repository, "rev-parse", "--is-shallow-repository").strip() == "true":
+    if (
+        read_git_output(repository, "rev-parse", "--is-shallow-repository").strip()
+        == "true"
+    ):
         raise ValueError("A complete Git history with release tags is required")
-    tags = read_git_output(repository, "tag", "--merged", "HEAD", "--list", "v*").splitlines()
+    tags = read_git_output(
+        repository, "tag", "--merged", "HEAD", "--list", "v*"
+    ).splitlines()
     releases = [
         (Version.parse(tag[1:]), tag)
         for tag in tags

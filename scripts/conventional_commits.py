@@ -1,7 +1,7 @@
 """Parse Conventional Commits and choose the highest release level."""
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)

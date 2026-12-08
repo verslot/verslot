@@ -1,7 +1,7 @@
 """Render categorized release notes and preserve historical changelog sections."""
 
-from datetime import date
 import re
+from datetime import date
 
 from bump_version import Version
 from conventional_commits import Commit
@@ -43,7 +43,10 @@ def find_version_sections(changelog: str, version: Version) -> list[re.Match[str
 
 def verify_prepared_changelog(changelog: str, version: Version, changes: str) -> str:
     sections = find_version_sections(changelog, version)
-    if len(sections) != 1 or sections[0]["body"].replace("\r\n", "\n").strip() != changes:
+    if (
+        len(sections) != 1
+        or sections[0]["body"].replace("\r\n", "\n").strip() != changes
+    ):
         raise ValueError(
             f"CHANGELOG.md does not match the calculated changes for v{version}; "
             "review or revert the release preparation"
@@ -51,7 +54,9 @@ def verify_prepared_changelog(changelog: str, version: Version, changes: str) ->
     return sections[0][0].rstrip()
 
 
-def insert_release_section(changelog: str, version: Version, changes: str) -> tuple[str, str]:
+def insert_release_section(
+    changelog: str, version: Version, changes: str
+) -> tuple[str, str]:
     if find_version_sections(changelog, version):
         raise ValueError(f"CHANGELOG.md already contains v{version}")
     first_heading = re.search(r"^##[ \t]+", changelog, re.MULTILINE)

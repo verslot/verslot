@@ -2,7 +2,7 @@ name: Release build
 
 on:
   push:
-    tags: ['v*']
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -200,8 +200,11 @@ jobs:
           pattern: verslot-*
           path: ${{ runner.temp }}/verslot-artifacts
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
       - name: Create or complete the draft Release
-        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/create-release-draft.ps1
+        run: python -B .github/scripts/create_release_draft.py
