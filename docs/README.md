@@ -11,6 +11,14 @@
   one PATH entry for Verslot and managed commands.
 - [Yarn global selection](adr/0003-yarn-global-selection.md):
   official package sources, Node lookup on PATH and Yarn's project delegation.
+- [pnpm support](pnpm.md):
+  standalone release availability, commands and native project delegation.
+- [pnpm standalone distribution](adr/0005-pnpm-standalone-distribution.md):
+  official verified assets and independence from the selected Node.js.
+- [pnpm catalog discovery](adr/0006-pnpm-catalog-discovery.md):
+  official version queries and installation verification.
+- [pnpm specification](https://github.com/verslot/verslot/issues/52):
+  scope and acceptance criteria for pnpm version management.
 - [Doctor diagnostic report](adr/0004-doctor-diagnostic-report.md):
   stdout reports, exit status and the boundary of PATH observations.
 - [Doctor specification](https://github.com/verslot/verslot/issues/38):

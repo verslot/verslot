@@ -254,6 +254,8 @@ fn residues_are_errors_even_without_a_lock_or_current_selection() {
         ".node-previous",
         ".yarn-next",
         ".yarn-previous",
+        ".pnpm-next",
+        ".pnpm-previous",
     ] {
         for kind in ["file", "directory", "link", "dangling"] {
             let fixture = Fixture::new();

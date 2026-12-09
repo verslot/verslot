@@ -55,11 +55,9 @@ fn remote_list_help_exposes_required_query_and_alias() {
     assert!(primary.status.success());
     assert_eq!(primary.stdout, alias.stdout);
     assert_eq!(primary.stderr, alias.stderr);
-    assert!(
-        String::from_utf8(primary.stdout)
-            .unwrap()
-            .contains("<QUERY>")
-    );
+    let help = String::from_utf8(primary.stdout).unwrap();
+    assert!(help.contains("<QUERY>"));
+    assert!(help.contains("pnpm@latest"));
 }
 
 #[test]
@@ -81,6 +79,9 @@ fn remote_list_rejects_invalid_queries_before_execution() {
             "node@18.",
             "node@lts.18",
             "node@latest",
+            "pnpm@lts",
+            "pnpm@latest-12",
+            "pnpm@Latest",
             "node@../18",
             "node@18 ",
         ] {
@@ -93,7 +94,7 @@ fn remote_list_rejects_invalid_queries_before_execution() {
                 .stdout("")
                 .stderr(predicate::str::contains("✘  error:"))
                 .stderr(predicate::str::contains(
-                    "invalid remote query: expected <tool>, <tool>@<numeric-prefix>, or node@lts",
+                    "invalid remote query: expected <tool>, <tool>@<numeric-prefix>, node@lts, or pnpm@latest",
                 ));
         }
     }
@@ -273,7 +274,7 @@ fn use_reports_storage_errors() {
 
 #[test]
 fn unuse_accepts_bare_tools_and_reports_storage_errors() {
-    for tool in ["node", "yarn"] {
+    for tool in ["node", "pnpm", "yarn"] {
         verslot_command()
             .args(["unuse", tool])
             .env_remove("HOME")

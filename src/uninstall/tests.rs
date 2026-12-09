@@ -366,6 +366,8 @@ fn switch_residue_blocks_uninstall_without_removing_installations() {
         ".node-previous",
         ".yarn-next",
         ".yarn-previous",
+        ".pnpm-next",
+        ".pnpm-previous",
     ] {
         let fixture = Fixture::new();
         let directory = fixture.install("22.0.0");

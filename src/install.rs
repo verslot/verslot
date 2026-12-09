@@ -28,6 +28,7 @@ pub(crate) fn install(request: &VersionRequest) -> Result<String, String> {
         |version, archive, progress| match tool {
             Tool::Node => download_verified_archive_with_progress(version, archive, progress),
             Tool::Yarn => crate::yarn::download_archive(version, archive, progress),
+            Tool::Pnpm => crate::pnpm::download_archive(version, archive, progress),
         },
         remove_operation,
     )
@@ -96,6 +97,9 @@ fn install_with_progress(
                 Tool::Yarn => {
                     crate::yarn::extract_archive(root, &archive, staging, target.version, &digest)
                 }
+                Tool::Pnpm => {
+                    crate::pnpm::extract_archive(root, &archive, staging, target.version, &digest)
+                }
             }
             .map_err(|error| error.to_string())
         },
@@ -117,6 +121,9 @@ fn install_at(
             NodePlatform::current()?;
         }
         Tool::Yarn => crate::yarn::validate_version(target.version)?,
+        Tool::Pnpm => {
+            crate::pnpm::Distribution::current(target.version)?;
+        }
     }
     fs::create_dir_all(root).map_err(|error| format!("create storage: {error}"))?;
     let root = fs::canonicalize(root).map_err(|error| format!("resolve storage: {error}"))?;

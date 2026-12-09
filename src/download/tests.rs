@@ -13,6 +13,29 @@ const ABC_DIGEST: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff
 const FILENAME: &str = "node-v22.0.0-win-x64.zip";
 
 #[test]
+fn pnpm_release_redirects_are_limited_to_official_https_hosts() {
+    for url in [
+        "https://api.github.com/repos/pnpm/pnpm/releases",
+        "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm.zip",
+        "https://release-assets.githubusercontent.com/file?signature=value",
+        "https://objects.githubusercontent.com/file",
+    ] {
+        assert!(github_url_allowed(url), "{url}");
+    }
+    for url in [
+        "http://github.com/pnpm/pnpm",
+        "https://github.com.evil.test/file",
+        "https://github.com@evil.test/file",
+        "https://evil.test@github.com/file",
+        "https://github.com:443/file",
+        "file:///pnpm",
+        "/relative/path",
+    ] {
+        assert!(!github_url_allowed(url), "{url}");
+    }
+}
+
+#[test]
 fn known_length_download_reports_total_and_percentage() {
     let checksums = format!("{ABC_DIGEST} {FILENAME}\n");
     let (url, task) = serve(vec![response(checksums.as_bytes()), response(b"abc")]);

@@ -10,6 +10,7 @@ mod inventory;
 mod logger;
 mod mutation;
 mod output;
+mod pnpm;
 mod progress;
 mod remote;
 mod self_update;

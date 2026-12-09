@@ -70,6 +70,7 @@ pub(crate) fn validate_staging(root: &Path, directory: &Path, target: &Target) -
             &NodeDistribution::for_current_build(target.version).map_err(invalid)?,
         ),
         Tool::Yarn => crate::yarn::validate_directory(root, directory, target),
+        Tool::Pnpm => crate::pnpm::validate_directory(root, directory, target),
     }
 }
 
@@ -83,6 +84,27 @@ pub(crate) fn extract_verified_package(
         Extraction::with_root(root, staging, "package".to_owned(), BYTE_LIMIT, ENTRY_LIMIT)?;
     destination.allow_links = false;
     tar::extract(File::open(archive)?, &mut destination)
+}
+
+pub(crate) fn extract_verified_pnpm(
+    root: &Path,
+    archive: &Path,
+    staging: &Path,
+    format: ArchiveFormat,
+) -> io::Result<()> {
+    regular_file(root, archive)?;
+    let mut destination =
+        Extraction::with_root(root, staging, String::new(), BYTE_LIMIT, ENTRY_LIMIT)?;
+    destination.flat_package = true;
+    destination.allow_links = false;
+    match format {
+        #[cfg(windows)]
+        ArchiveFormat::Zip => zip::extract(File::open(archive)?, &mut destination)?,
+        ArchiveFormat::TarGz => tar::extract(File::open(archive)?, &mut destination)?,
+        #[cfg(not(windows))]
+        _ => return Err(invalid("archive format is unsupported on this platform")),
+    }
+    Ok(())
 }
 
 // Official manager archives contain exactly two flat, regular files.
@@ -313,6 +335,7 @@ struct Extraction<'a> {
     byte_limit: u64,
     entry_limit: u64,
     allow_links: bool,
+    flat_package: bool,
 }
 
 impl<'a> Extraction<'a> {
@@ -371,6 +394,7 @@ impl<'a> Extraction<'a> {
             byte_limit,
             entry_limit,
             allow_links: true,
+            flat_package: false,
         })
     }
 
@@ -385,7 +409,7 @@ impl<'a> Extraction<'a> {
 
     fn validate_payload_path(&self, name: &[u8], directory: bool) -> io::Result<String> {
         let name = std::str::from_utf8(name).map_err(|_| invalid("archive path is not UTF-8"))?;
-        if self.archive_root.is_empty() {
+        if self.archive_root.is_empty() && !self.flat_package {
             if directory
                 || !["LICENSE", crate::shim::executable_name("verslot").as_str()].contains(&name)
             {
@@ -399,7 +423,7 @@ impl<'a> Extraction<'a> {
             name
         };
         let mut parts = name.split('/');
-        if parts.next() != Some(self.archive_root.as_str()) {
+        if !self.flat_package && parts.next() != Some(self.archive_root.as_str()) {
             return Err(invalid(
                 "archive entry has an unexpected top-level directory",
             ));
@@ -420,6 +444,27 @@ impl<'a> Extraction<'a> {
             return Err(invalid("archive root must be a directory"));
         }
         Ok(parts.join("/"))
+    }
+
+    // Official pnpm tarballs deduplicate resources with hard links. Materialize
+    // only already-extracted regular targets, without creating filesystem links.
+    fn copy_pnpm_hard_link(&mut self, relative: &str, target: &[u8]) -> io::Result<()> {
+        let target = self.validate_payload_path(target, false)?;
+        if !matches!(self.entries.get(&target), Some(EntryKind::File)) {
+            return Err(invalid(
+                "pnpm hard link target is not an extracted regular file",
+            ));
+        }
+        let target = self.staging.join(target);
+        let metadata = regular_file(self.boundary, &target)?;
+        #[cfg(unix)]
+        let mode = {
+            use std::os::unix::fs::PermissionsExt;
+            metadata.permissions().mode()
+        };
+        #[cfg(not(unix))]
+        let mode = 0o644;
+        self.write_file_entry(relative, metadata.len(), mode, &mut File::open(target)?)
     }
 
     fn create_parent_directories(&mut self, relative: &str) -> io::Result<()> {

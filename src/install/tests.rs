@@ -7,6 +7,107 @@ use std::sync::atomic::{AtomicU64, Ordering};
 struct Fixture(PathBuf);
 
 #[test]
+fn pnpm_install_resolves_requests_and_preserves_other_installations() {
+    use sha2::{Digest, Sha256};
+    for (request, expected) in [
+        ("pnpm@10", "10.26.1"),
+        ("pnpm@11.28", "11.28.13"),
+        ("pnpm@12.2", "12.2.9"),
+        ("pnpm@12.2.9", "12.2.9"),
+    ] {
+        let fixture = Fixture::new();
+        let target: Target = format!("pnpm@{expected}").parse().unwrap();
+        let bytes = crate::pnpm::tests::archive_fixture(target.version);
+        let other = fixture.0.join("installs/node/12.2.9");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("keep"), b"other tool").unwrap();
+        let result = install_requested_with_progress(
+            &fixture.0,
+            &request.parse().unwrap(),
+            &mut Progress::Silent,
+            || {
+                assert_ne!(request, "pnpm@12.2.9", "exact requests bypass the catalog");
+                Ok(["10.26.1", "11.28.13", "12.2.8", "12.2.9", "12.20.0"]
+                    .map(|version| format!("pnpm@{version}").parse::<Target>().unwrap().version)
+                    .to_vec())
+            },
+            |version, archive, _| {
+                assert_eq!(version, target.version);
+                fs::write(archive, &bytes).unwrap();
+                Ok(Sha256::digest(&bytes)
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect())
+            },
+            remove_operation,
+        )
+        .unwrap();
+        assert_eq!(result, format!("installed {target}"));
+        validate_installation(&fixture.0, &target).unwrap();
+        assert_eq!(fs::read(other.join("keep")).unwrap(), b"other tool");
+        assert!(!fixture.0.join("current").exists());
+        assert_eq!(
+            install_with_progress(
+                &fixture.0,
+                &target,
+                &mut Progress::Silent,
+                |_, _, _| panic!("complete pnpm must not download again"),
+                remove_operation
+            )
+            .unwrap(),
+            format!("already installed {target}")
+        );
+    }
+}
+
+#[test]
+fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading() {
+    for failure in ["asset", "checksum", "payload"] {
+        let fixture = Fixture::new();
+        let installed: Target = "pnpm@12.26.0".parse().unwrap();
+        install_with_progress(
+            &fixture.0,
+            &installed,
+            &mut Progress::Silent,
+            |version, archive, _| {
+                fs::write(archive, crate::pnpm::tests::archive_fixture(version)).unwrap();
+                Ok("a".repeat(64))
+            },
+            remove_operation,
+        )
+        .unwrap();
+        let receipt = fixture.0.join("installs/pnpm/12.26.0/.verslot-install");
+        let saved = fs::read(&receipt).unwrap();
+        let target: Target = "pnpm@12.27.0".parse().unwrap();
+        assert!(
+            install_requested_with_progress(
+                &fixture.0,
+                &"pnpm@12".parse().unwrap(),
+                &mut Progress::Silent,
+                || Ok(vec![installed.version, target.version]),
+                |version, archive, _| {
+                    assert_eq!(version, target.version, "do not downgrade a catalog match");
+                    if failure == "asset" {
+                        return Err("no official standalone artifact for this platform".to_owned());
+                    }
+                    if failure == "checksum" {
+                        return Err("SHA-256 mismatch".to_owned());
+                    }
+                    fs::write(archive, b"invalid archive").unwrap();
+                    Ok("a".repeat(64))
+                },
+                remove_operation
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read(&receipt).unwrap(), saved);
+        validate_installation(&fixture.0, &installed).unwrap();
+        assert!(!fixture.0.join("installs/pnpm/12.27.0").exists());
+        assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
     use sha2::{Digest, Sha512};
     for (input, expected) in [("yarn@1", "1.22.22"), ("yarn@4.9", "4.9.2")] {
@@ -852,6 +953,8 @@ fn switch_residue_blocks_install_before_download_or_directory_creation() {
         ".node-previous",
         ".yarn-next",
         ".yarn-previous",
+        ".pnpm-next",
+        ".pnpm-previous",
     ] {
         let fixture = Fixture::new();
         fs::create_dir(fixture.0.join("current")).unwrap();

@@ -33,6 +33,10 @@ fn main() {
         "yarn-env" => println!("ignore_path={};corepack_check={}",
             std::env::var("YARN_IGNORE_PATH").unwrap_or_else(|_| "<unset>".to_owned()),
             std::env::var("SKIP_YARN_COREPACK_CHECK").unwrap()),
+        "pnpm-env" => println!("manage_versions={};pm_on_fail={};project={}",
+            std::env::var("npm_config_manage_package_manager_versions").unwrap_or_else(|_| "<unset>".to_owned()),
+            std::env::var("pnpm_config_pm_on_fail").unwrap_or_else(|_| "<unset>".to_owned()),
+            fs::read_to_string("package.json").unwrap()),
         "inspect" => {
             println!("version={version}");
             println!(

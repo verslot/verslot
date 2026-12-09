@@ -17,6 +17,9 @@ mod doctor;
 #[path = "shim_cli/self_update.rs"]
 mod self_update;
 
+#[path = "shim_cli/pnpm.rs"]
+mod pnpm;
+
 struct Fixture {
     directory: PathBuf,
     root: PathBuf,
@@ -152,8 +155,46 @@ impl Fixture {
         installation
     }
 
+    fn seed_pnpm(&self, version: &str) -> PathBuf {
+        let installation = self.root.join("installs/pnpm").join(version);
+        fs::create_dir_all(&installation).unwrap();
+        write_node_fixture(&installation.join(executable_name("pnpm")));
+        let arch = if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x64"
+        };
+        let standalone = version.starts_with("10.");
+        let (platform, extension) = if cfg!(windows) {
+            if standalone {
+                ("win", ".exe")
+            } else {
+                ("win32", ".zip")
+            }
+        } else if cfg!(target_os = "macos") {
+            if standalone {
+                ("macos", "")
+            } else {
+                ("darwin", ".tar.gz")
+            }
+        } else if standalone {
+            ("linux", "")
+        } else {
+            ("linux", ".tar.gz")
+        };
+        fs::write(
+            installation.join(".verslot-install"),
+            format!(
+                "verslot-install-v3\npnpm@{version}\npnpm-{platform}-{arch}{extension}\n{}\n",
+                "a".repeat(64)
+            ),
+        )
+        .unwrap();
+        installation
+    }
+
     fn finish(self) {
-        for tool in ["node", "yarn"] {
+        for tool in ["node", "pnpm", "yarn"] {
             let current = self.root.join("current").join(tool);
             if fs::symlink_metadata(&current).is_ok() {
                 #[cfg(unix)]

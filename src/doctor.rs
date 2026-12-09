@@ -67,7 +67,7 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
     let path = std::env::var_os("PATH");
     let path = path.as_deref();
     let storage = Storage::from_env();
-    let (shims, shim_directory, [node, yarn]) = match &storage {
+    let (shims, shim_directory, [node, pnpm, yarn]) = match &storage {
         Ok(storage) => {
             let shims = storage.root().join("shims");
             report.detail(format_args!("Storage: {}", display_path(storage.root())))?;
@@ -83,7 +83,7 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
                 "Cannot locate storage ({error}). Set the storage environment variable to an absolute directory."
             ))?;
             report_unavailable_selections(&mut report)?;
-            (None, ShimDirectory::Unavailable, [None, None])
+            (None, ShimDirectory::Unavailable, [None, None, None])
         }
     };
 
@@ -105,6 +105,7 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
         let required = match tool {
             Some(Tool::Node) => node.is_some(),
             Some(Tool::Yarn) => yarn.is_some(),
+            Some(Tool::Pnpm) => pnpm.is_some(),
             None => false,
         };
         if required && let Some(shims) = &shims {
@@ -223,7 +224,7 @@ fn report_selections(
     report: &mut Report<'_>,
     storage: &Storage,
     shims_on_path: bool,
-) -> io::Result<[Option<Version>; 2]> {
+) -> io::Result<[Option<Version>; 3]> {
     let selections = match storage.inspect_selections() {
         Ok(selections) => selections,
         Err(error) => {
@@ -231,7 +232,7 @@ fn report_selections(
                 "Cannot check selections ({error}). Inspect storage and retry `verslot doctor`."
             ))?;
             report_unavailable_selections(report)?;
-            return Ok([None, None]);
+            return Ok([None, None, None]);
         }
     };
     if shims_on_path && selections.iter().all(|state| matches!(state, Ok(None))) {
@@ -242,7 +243,7 @@ fn report_selections(
         )))?;
     }
     report.detail(format_args!("Selections:"))?;
-    let mut versions = [None; 2];
+    let mut versions = [None; 3];
     for ((tool, state), version) in Tool::ALL.into_iter().zip(selections).zip(&mut versions) {
         match state {
             Ok(Some(selected)) => {

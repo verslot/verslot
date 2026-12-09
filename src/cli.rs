@@ -110,9 +110,10 @@ pub(crate) enum Command {
     /// List installed tool versions.
     #[command(visible_alias = "ls")]
     List,
-    /// List remotely available tool versions.
+    /// List remote tool versions.
     #[command(visible_alias = "ls-remote")]
     ListRemote {
+        /// Tool, numeric prefix, node@lts, or pnpm@latest.
         #[arg(value_name = "QUERY")]
         query: RemoteQuery,
     },

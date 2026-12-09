@@ -39,6 +39,20 @@ impl Fixture {
 }
 
 fn seed_installed_tools(root: &Path) {
+    let pnpm: crate::target::Target = "pnpm@10.26.1".parse().unwrap();
+    let archive = root.join("pnpm-fixture");
+    fs::write(&archive, b"offline pnpm fixture").unwrap();
+    fs::create_dir_all(root.join("installs/pnpm")).unwrap();
+    crate::pnpm::extract_archive(
+        root,
+        &archive,
+        &root.join("installs/pnpm/10.26.1"),
+        pnpm.version,
+        &"a".repeat(64),
+    )
+    .unwrap();
+    fs::remove_file(archive).unwrap();
+
     let target: crate::target::Target = "node@22.0.0".parse().unwrap();
     let distribution =
         crate::distribution::NodeDistribution::for_current_build(target.version).unwrap();
@@ -203,10 +217,10 @@ fn setup_preserves_the_previous_generation_after_an_unexpected_link_error() {
 }
 
 #[test]
-fn setup_upgrades_the_previous_four_command_receipt_with_yarn_entries() {
+fn setup_upgrades_the_previous_four_command_receipt_with_installed_tool_entries() {
     let fixture = Fixture::new();
     let directory = fixture.setup().unwrap();
-    for name in ["yarn", "yarnpkg"] {
+    for name in ["yarn", "yarnpkg", "pnpm"] {
         fs::remove_file(directory.join(executable_name(name))).unwrap();
     }
     let old_commands = ["verslot", "node", "npm", "npx"]

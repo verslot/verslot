@@ -154,6 +154,73 @@ pub(crate) fn fetch_response(
     }
 }
 
+pub(crate) fn github_url_allowed(url: &str) -> bool {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    uri.scheme_str() == Some("https")
+        && uri.authority().is_some_and(|authority| {
+            matches!(
+                authority.as_str(),
+                "api.github.com"
+                    | "github.com"
+                    | "release-assets.githubusercontent.com"
+                    | "objects.githubusercontent.com"
+            )
+        })
+}
+
+pub(crate) enum GithubResource {
+    Metadata,
+    Artifact,
+}
+
+pub(crate) fn fetch_github_response(
+    agent: &Agent,
+    url: &str,
+    resource: GithubResource,
+    deadline: Instant,
+) -> Result<Option<ureq::http::Response<Body>>, String> {
+    let mut url = url.to_owned();
+    let artifact = matches!(resource, GithubResource::Artifact);
+    for attempt in 0..=3 {
+        if !github_url_allowed(&url) {
+            return Err("refused pnpm download outside official GitHub HTTPS hosts".to_owned());
+        }
+        let response = agent
+            .get(&url)
+            .header("User-Agent", concat!("verslot/", env!("CARGO_PKG_VERSION")))
+            .header(
+                "Accept-Encoding",
+                if artifact { "identity" } else { "gzip" },
+            )
+            .config()
+            .timeout_global(Some(remaining_time(deadline)?))
+            .build()
+            .call()
+            .map_err(|error| format!("fetch pnpm release: {error}"))?;
+        remaining_time(deadline)?;
+        match response.status().as_u16() {
+            200 => return Ok(Some(response)),
+            404 => return Ok(None),
+            301 | 302 | 303 | 307 | 308 if artifact && attempt < 3 => {
+                url = response
+                    .headers()
+                    .get("location")
+                    .and_then(|header| header.to_str().ok())
+                    .ok_or("invalid pnpm download redirect")?
+                    .to_owned();
+            }
+            status => {
+                return Err(format!(
+                    "fetch pnpm release: expected HTTP 200, received {status}"
+                ));
+            }
+        }
+    }
+    Err("too many pnpm download redirects".to_owned())
+}
+
 pub(crate) fn parse_checksum(text: &str, archive_filename: &str) -> Result<String, String> {
     let mut matched = None;
     for line in text.lines() {
@@ -196,7 +263,7 @@ pub(crate) fn copy_bounded(
     copy_bounded_with_progress(reader, writer, limit, deadline, &mut Progress::Silent)
 }
 
-fn copy_bounded_with_progress(
+pub(crate) fn copy_bounded_with_progress(
     reader: &mut impl Read,
     writer: &mut impl Write,
     limit: u64,
