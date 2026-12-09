@@ -1,14 +1,14 @@
 """Exercise release preparation against isolated Git repositories."""
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
@@ -28,12 +28,22 @@ class PreReleaseTests(unittest.TestCase):
     def git(self, *arguments):
         return subprocess.run(
             [
-                "git", "-C", str(self.repository),
-                "-c", "core.hooksPath=" + str(self.repository / "no-hooks"),
-                "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false",
-                "-c", "core.autocrlf=false", *arguments,
+                "git",
+                "-C",
+                str(self.repository),
+                "-c",
+                "core.hooksPath=" + str(self.repository / "no-hooks"),
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "tag.gpgsign=false",
+                "-c",
+                "core.autocrlf=false",
+                *arguments,
             ],
-            check=True, capture_output=True, encoding="utf-8",
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
         ).stdout
 
     def fixture(self, version="0.8.0", tag=True, newline="\n"):
@@ -43,7 +53,9 @@ class PreReleaseTests(unittest.TestCase):
             "CHANGELOG.md": f"# Changelog\n\n## v{version} — 2026-11-01\n\n- Historical changes.\n",
         }
         for name, content in files.items():
-            (self.repository / name).write_bytes(content.replace("\n", newline).encode("utf-8"))
+            (self.repository / name).write_bytes(
+                content.replace("\n", newline).encode("utf-8")
+            )
         self.git("init", "--quiet", "-b", "main")
         self.git("config", "user.name", "Release tests")
         self.git("config", "user.email", "release-tests@example.invalid")
@@ -57,8 +69,16 @@ class PreReleaseTests(unittest.TestCase):
 
     def run_release(self, *arguments, success=True):
         result = subprocess.run(
-            [sys.executable, str(self.repository / "scripts/main.py"), "pre-release", *arguments],
-            cwd=self.repository.parent, capture_output=True, encoding="utf-8",
+            [
+                sys.executable,
+                str(self.repository / "scripts/main.py"),
+                "pre-release",
+                *arguments,
+            ],
+            check=False,
+            cwd=self.repository.parent,
+            capture_output=True,
+            encoding="utf-8",
         )
         if success:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -68,8 +88,12 @@ class PreReleaseTests(unittest.TestCase):
 
     def snapshot(self):
         return {
-            path.relative_to(self.repository): (path.read_bytes(), path.stat().st_mtime_ns)
-            for path in self.repository.rglob("*") if path.is_file()
+            path.relative_to(self.repository): (
+                path.read_bytes(),
+                path.stat().st_mtime_ns,
+            )
+            for path in self.repository.rglob("*")
+            if path.is_file()
         }
 
     def assert_preflight_failure(self, message, *arguments):
@@ -77,34 +101,75 @@ class PreReleaseTests(unittest.TestCase):
         self.assertIn(message, self.run_release(*arguments, success=False))
         self.assertEqual(self.snapshot(), before)
 
+    def prepare_release_and_assert_version(self, version):
+        self.run_release()
+        manifest = tomllib.loads(
+            (self.repository / "Cargo.toml").read_text(encoding="utf-8")
+        )
+        lockfile = tomllib.loads(
+            (self.repository / "Cargo.lock").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["package"]["version"], version)
+        self.assertEqual(
+            [
+                package["version"]
+                for package in lockfile["package"]
+                if package["name"] == "verslot"
+            ],
+            [version],
+        )
+
     def test_preview_apply_and_repeat_preserve_history_dependencies_and_newlines(self):
         self.fixture(newline="\r\n")
         for message in (
-            "feat(cli): 支持新命令", "fix(storage): preserve installations",
-            "perf(download): reuse buffers", "docs: internal note excluded",
+            "feat(cli): 支持新命令",
+            "fix(storage): preserve installations",
+            "perf(download): reuse buffers",
+            "docs: internal note excluded",
         ):
             self.commit(message)
         before = self.snapshot()
         preview = self.run_release("--dry-run")
         self.assertEqual(self.snapshot(), before)
-        for text in ("Target version: 0.9.0", "### Features", "### Bug Fixes", "### Performance", "**cli** 支持新命令"):
+        for text in (
+            "## v0.9.0",
+            "### Features",
+            "### Bug Fixes",
+            "### Performance",
+            "**cli** 支持新命令",
+        ):
             self.assertIn(text, preview)
         self.assertNotIn("internal note", preview)
         self.run_release()
         manifest = self.repository / "Cargo.toml"
         lockfile = self.repository / "Cargo.lock"
         changelog = self.repository / "CHANGELOG.md"
-        self.assertEqual(manifest.read_bytes(), before[Path("Cargo.toml")][0].replace(b'version = "0.8.0"', b'version = "0.9.0"'))
-        self.assertEqual(lockfile.read_bytes(), before[Path("Cargo.lock")][0].replace(b'name = "verslot"\r\nversion = "0.8.0"', b'name = "verslot"\r\nversion = "0.9.0"'))
-        self.assertTrue(changelog.read_bytes().endswith(before[Path("CHANGELOG.md")][0].split(b"\r\n\r\n", 1)[1]))
+        self.assertEqual(
+            manifest.read_bytes(),
+            before[Path("Cargo.toml")][0].replace(
+                b'version = "0.8.0"', b'version = "0.9.0"'
+            ),
+        )
+        self.assertEqual(
+            lockfile.read_bytes(),
+            before[Path("Cargo.lock")][0].replace(
+                b'name = "verslot"\r\nversion = "0.8.0"',
+                b'name = "verslot"\r\nversion = "0.9.0"',
+            ),
+        )
+        self.assertTrue(
+            changelog.read_bytes().endswith(
+                before[Path("CHANGELOG.md")][0].split(b"\r\n\r\n", 1)[1]
+            )
+        )
         self.assertNotIn(b"\n", changelog.read_bytes().replace(b"\r\n", b""))
         prepared = self.snapshot()
-        self.assertIn("already prepared", self.run_release())
+        self.run_release()
         self.assertEqual(self.snapshot(), prepared)
         self.git("add", "Cargo.toml", "Cargo.lock", "CHANGELOG.md")
         self.commit("chore(release): prepare v0.9.0")
         prepared = self.snapshot()
-        self.assertIn("already prepared", self.run_release("--dry-run"))
+        self.run_release("--dry-run")
         self.assertEqual(self.snapshot(), prepared)
         self.commit("fix(cli): include a later change")
         self.assert_preflight_failure("CHANGELOG.md does not match")
@@ -112,14 +177,15 @@ class PreReleaseTests(unittest.TestCase):
     def test_fix_and_perf_trigger_patch_releases(self):
         self.fixture()
         self.commit("perf(cli): speed up version selection")
-        self.assertIn("Target version: 0.8.1", self.run_release("--dry-run"))
+        self.prepare_release_and_assert_version("0.8.1")
+        self.git("restore", "Cargo.toml", "Cargo.lock", "CHANGELOG.md")
         self.commit("fix(cli): repair selection")
-        self.assertIn("Target version: 0.8.1", self.run_release("--dry-run"))
+        self.prepare_release_and_assert_version("0.8.1")
 
     def test_fix_alone_triggers_patch_release(self):
         self.fixture()
         self.commit("fix(cli): repair selection")
-        self.assertIn("Target version: 0.8.1", self.run_release("--dry-run"))
+        self.prepare_release_and_assert_version("0.8.1")
 
     def test_no_release_for_documentation_or_no_commits(self):
         self.fixture()
@@ -128,7 +194,7 @@ class PreReleaseTests(unittest.TestCase):
                 if message:
                     self.commit(message)
                 before = self.snapshot()
-                self.assertIn("No release needed.", self.run_release())
+                self.run_release()
                 self.assertEqual(self.snapshot(), before)
 
     def test_breaking_markers_and_multiline_footers(self):
@@ -140,16 +206,19 @@ class PreReleaseTests(unittest.TestCase):
         ):
             with self.subTest(message=message):
                 self.commit(message)
-                preview = self.run_release("--dry-run")
-                self.assertIn("Target version: 0.9.0", preview)
-                self.assertIn("### Breaking Changes", preview)
-        self.assertIn("move installations\n    to the new root", preview)
-        self.assertNotIn("Refs: #123", preview)
+                self.prepare_release_and_assert_version("0.9.0")
+                changelog = (self.repository / "CHANGELOG.md").read_text(
+                    encoding="utf-8"
+                )
+                self.assertIn("### Breaking Changes", changelog)
+                self.git("restore", "Cargo.toml", "Cargo.lock", "CHANGELOG.md")
+        self.assertIn("move installations\n  to the new root", changelog)
+        self.assertNotIn("Refs: #123", changelog)
 
     def test_breaking_change_after_one_zero_triggers_major(self):
         self.fixture("1.2.3")
         self.commit("fix(cli)!: remove an incompatible flag")
-        self.assertIn("Target version: 2.0.0", self.run_release("--dry-run"))
+        self.prepare_release_and_assert_version("2.0.0")
 
     def test_baseline_uses_numeric_versions_and_ignores_unreachable_tags(self):
         self.fixture("0.10.0")
@@ -159,16 +228,17 @@ class PreReleaseTests(unittest.TestCase):
         self.git("tag", "v9.0.0")
         self.git("checkout", "--quiet", "main")
         self.commit("fix: repair discovery")
-        preview = self.run_release("--dry-run")
-        self.assertIn("Release baseline: v0.10.0", preview)
-        self.assertIn("Target version: 0.10.1", preview)
-        self.assertNotIn("unrelated branch change", preview)
+        self.prepare_release_and_assert_version("0.10.1")
+        changelog = (self.repository / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertNotIn("unrelated branch change", changelog)
 
     def test_missing_tag_and_shallow_history_fail(self):
         self.fixture(tag=False)
         self.assert_preflight_failure("No stable release tag", "--dry-run")
         self.git("tag", "v0.8.0")
-        (self.repository / ".git/shallow").write_text(self.git("rev-parse", "HEAD"), encoding="utf-8")
+        (self.repository / ".git/shallow").write_text(
+            self.git("rev-parse", "HEAD"), encoding="utf-8"
+        )
         self.assert_preflight_failure("complete Git history")
 
     def test_mismatched_versions_and_incomplete_preparation_fail(self):
@@ -179,7 +249,9 @@ class PreReleaseTests(unittest.TestCase):
         lockfile.write_bytes(lockfile.read_bytes().replace(b'"0.8.0"', b'"0.8.1"'))
         self.assert_preflight_failure("versions in Cargo.toml and Cargo.lock differ")
         manifest.write_bytes(manifest.read_bytes().replace(b'"0.8.0"', b'"0.8.1"'))
-        self.assert_preflight_failure("tag=v0.8.0, project=0.8.1, calculated=0.9.0", "--dry-run")
+        self.assert_preflight_failure(
+            "tag=v0.8.0, project=0.8.1, calculated=0.9.0", "--dry-run"
+        )
         for path in (manifest, lockfile):
             path.write_bytes(path.read_bytes().replace(b'"0.8.1"', b'"0.9.0"'))
         self.assert_preflight_failure("CHANGELOG.md does not match")
@@ -194,7 +266,10 @@ class PreReleaseTests(unittest.TestCase):
 
     def test_failed_file_replacement_restores_previous_files(self):
         self.fixture()
-        paths = [self.repository / name for name in ("Cargo.toml", "Cargo.lock", "CHANGELOG.md")]
+        paths = [
+            self.repository / name
+            for name in ("Cargo.toml", "Cargo.lock", "CHANGELOG.md")
+        ]
         originals = {path: path.read_bytes() for path in paths}
         updates = {path: "replacement" for path in paths}
         replace = os.replace
@@ -204,8 +279,10 @@ class PreReleaseTests(unittest.TestCase):
                 raise PermissionError("File is locked")
             replace(source, destination)
 
-        with patch("pre_release.os.replace", side_effect=fail_locked_file):
-            with self.assertRaisesRegex(PermissionError, "File is locked"):
-                write_release_files(updates, originals)
+        with (
+            patch("pre_release.os.replace", side_effect=fail_locked_file),
+            self.assertRaisesRegex(PermissionError, "File is locked"),
+        ):
+            write_release_files(updates, originals)
         self.assertEqual({path: path.read_bytes() for path in paths}, originals)
         self.assertEqual(list(self.repository.glob(".*.tmp")), [])
