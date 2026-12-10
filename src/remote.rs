@@ -32,9 +32,8 @@ impl FromStr for RemoteQuery {
         if input == "pnpm@latest" {
             return Ok(Self::PnpmLatest);
         }
-        let invalid = || {
-            "expected a tool name or numeric version prefix, such as yarn or yarn@4".to_owned()
-        };
+        let invalid =
+            || "expected a tool name or numeric version prefix, such as yarn or yarn@4".to_owned();
         let (tool, prefix) = input
             .split_once('@')
             .map_or((input, None), |(tool, prefix)| (tool, Some(prefix)));

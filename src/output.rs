@@ -155,7 +155,8 @@ fn format_error(error: &str) -> String {
         );
     }
     // Keep committed-operation and cleanup diagnostics intact: they describe actual state.
-    if reason.contains("cleanup") || reason.contains(" is installed but command shim setup failed:") {
+    if reason.contains("cleanup") || reason.contains(" is installed but command shim setup failed:")
+    {
         return format!("{operation}:\n  {reason}");
     }
     let action = if is_shim {
@@ -373,7 +374,9 @@ mod tests {
             "install node@22.0.0:\n  installed, but cleanup failed: C:\\tmp"
         );
         assert_eq!(
-            format_error("install node@22.0.0: node@22.0.0 is installed but command shim setup failed: permission denied"),
+            format_error(
+                "install node@22.0.0: node@22.0.0 is installed but command shim setup failed: permission denied"
+            ),
             "install node@22.0.0:\n  node@22.0.0 is installed but command shim setup failed: permission denied"
         );
     }

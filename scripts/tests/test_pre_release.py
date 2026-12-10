@@ -8,6 +8,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from textwrap import dedent
 from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1]
@@ -203,7 +204,7 @@ class PreReleaseTests(unittest.TestCase):
             "- **download** improve newer download\n"
             "- **download** improve older download"
         )
-        self.assertIn(expected_notes, self.run_release("--dry-run"))
+        self.assertIn(expected_notes, dedent(self.run_release("--dry-run")))
         self.run_release()
         changelog = (self.repository / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertIn(expected_notes, changelog)

@@ -125,8 +125,16 @@ fn remote_list_explains_unsupported_tags_and_suggests_a_valid_query() {
         for (query, reason, tool) in [
             ("yarn@lts", "`lts` is only supported for Node.js.", "yarn"),
             ("pnpm@lts", "`lts` is only supported for Node.js.", "pnpm"),
-            ("node@latest", "`latest` is only supported for pnpm.", "node"),
-            ("yarn@latest", "`latest` is only supported for pnpm.", "yarn"),
+            (
+                "node@latest",
+                "`latest` is only supported for pnpm.",
+                "node",
+            ),
+            (
+                "yarn@latest",
+                "`latest` is only supported for pnpm.",
+                "yarn",
+            ),
         ] {
             verslot_command()
                 .args([command, query])
@@ -329,7 +337,7 @@ fn unuse_accepts_bare_tools_and_reports_storage_errors() {
             .assert()
             .code(1)
             .stdout("")
-            .stderr(predicate::str::contains(format!("unuse {tool}")))
+            .stderr(predicate::str::contains(format!("unselect {tool}")))
             .stderr(predicate::str::contains("is missing"));
     }
 }
@@ -351,7 +359,7 @@ fn unuse_explains_that_version_suffixes_are_not_accepted() {
 }
 
 #[test]
-fn unsupported_tool_diagnostics_do_not_enumerate_supported_tools() {
+fn unsupported_tool_diagnostics_list_supported_tools() {
     for (command, input) in [
         ("unuse", "python"),
         ("use", "python@16"),
@@ -365,7 +373,9 @@ fn unsupported_tool_diagnostics_do_not_enumerate_supported_tools() {
             .assert()
             .code(2)
             .stdout("")
-            .stderr(predicate::str::contains(": unsupported tool\n"));
+            .stderr(predicate::str::contains(
+                ": unsupported tool; choose node, yarn, or pnpm\n",
+            ));
     }
 }
 

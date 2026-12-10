@@ -229,9 +229,7 @@ fn partial_install_resolves_numeric_components_and_installs_the_latest_eligible_
         );
         assert!(!fixture.0.join("current").exists());
         let output = String::from_utf8(output).unwrap();
-        assert!(output.starts_with(&format!(
-            "   Preparing {input}\n   Preparing {target}\n"
-        )));
+        assert!(output.starts_with(&format!("   Preparing {input}\n   Preparing {target}\n")));
         assert!(output.contains(&format!("   Downloading {target}\n")));
         assert!(output.ends_with(&format!("   Installing {target}\n")));
     }
@@ -258,7 +256,10 @@ fn exact_install_skips_version_discovery_and_preserves_silent_duplicates() {
     assert_eq!(result, "installed node@22.0.0");
     validate_installation(&fixture.0, &target).unwrap();
     assert_eq!(
-        String::from_utf8(output).unwrap().matches("Preparing").count(),
+        String::from_utf8(output)
+            .unwrap()
+            .matches("Preparing")
+            .count(),
         1
     );
     let receipt = fs::read(fixture.destination().join(".verslot-install")).unwrap();
@@ -539,10 +540,7 @@ fn progress_install_finishes_reporting_even_when_cleanup_fails() {
     assert!(error.contains("installation succeeded but cleanup failed"));
     validate_installation(&fixture.0, &target).unwrap();
     let output = String::from_utf8(output).unwrap();
-    assert!(
-        output.ends_with("   Installing node@22.0.0\n"),
-        "{output}"
-    );
+    assert!(output.ends_with("   Installing node@22.0.0\n"), "{output}");
     assert!(
         output.contains(&format!(
             "   Downloaded {0}/{0} (100%)\n",

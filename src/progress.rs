@@ -436,7 +436,13 @@ mod tests {
             bar.println("✔  Installed node@18.20.8");
             let lines = lines.lock().unwrap();
             let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
-            assert_eq!(actual, ["Downloaded node@18.20.8 4.10 kB", "✔  Installed node@18.20.8"]);
+            assert_eq!(
+                actual,
+                [
+                    "Downloaded node@18.20.8 4.10 kB",
+                    "✔  Installed node@18.20.8"
+                ]
+            );
         }
     }
 
@@ -464,7 +470,10 @@ mod tests {
             let lines = lines.lock().unwrap();
             let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
             let expected = if download_completed {
-                vec!["Downloaded node@18.20.8 100 B", "✘  error: installation failed"]
+                vec![
+                    "Downloaded node@18.20.8 100 B",
+                    "✘  error: installation failed",
+                ]
             } else {
                 vec!["✘  error: installation failed"]
             };
@@ -770,7 +779,10 @@ mod tests {
         progress.downloaded(u64::MAX - 1, true);
         progress.finish();
         drop(progress);
-        assert_eq!(output, b"   Downloaded 999 B/1.00 kB (99%)\n   Downloaded 18.45 EB/18.45 EB (99%)\n");
+        assert_eq!(
+            output,
+            b"   Downloaded 999 B/1.00 kB (99%)\n   Downloaded 18.45 EB/18.45 EB (99%)\n"
+        );
     }
 
     #[test]
@@ -825,6 +837,7 @@ mod tests {
         plain.downloaded(2_000_001, true);
         plain.finish();
         terminal.finish();
+        drop(terminal);
         drop(plain);
         assert_eq!(output, b"   Downloaded 0 B/2.00 MB (0%)\n   Downloaded 1.00 kB/2.00 MB (0%)\n   Downloaded 1.00 MB/2.00 MB (50%)\n   Downloaded 2.00 MB\n");
     }

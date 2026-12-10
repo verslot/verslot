@@ -50,10 +50,7 @@ fn known_length_download_reports_total_and_percentage() {
     task.join().unwrap();
     assert_eq!(result.unwrap(), ABC_DIGEST);
     let output = String::from_utf8(output).unwrap();
-    assert!(
-        output.contains("   Downloaded 0 B/3 B (0%)\n"),
-        "{output}"
-    );
+    assert!(output.contains("   Downloaded 0 B/3 B (0%)\n"), "{output}");
     assert!(
         output.contains("   Downloaded 3 B/3 B (100%)\n"),
         "{output}"
@@ -166,10 +163,7 @@ fn download_progress_is_visible_before_eof() {
         assert_eq!(result.unwrap(), ABC_DIGEST);
         let output = String::from_utf8(output.lock().unwrap().clone()).unwrap();
         if known_total {
-            assert!(
-                output.contains("   Downloaded 2 B/3 B (66%)\n"),
-                "{output}"
-            );
+            assert!(output.contains("   Downloaded 2 B/3 B (66%)\n"), "{output}");
             assert!(
                 output.contains("   Downloaded 3 B/3 B (100%)\n"),
                 "{output}"

@@ -147,11 +147,17 @@ pub enum ParseTargetError {
 impl fmt::Display for ParseTargetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::InvalidStructure => "invalid target: expected <tool>@<version>; example: node@22.0.0",
+            Self::InvalidStructure => {
+                "invalid target: expected <tool>@<version>; example: node@22.0.0"
+            }
             Self::UnsupportedTool => "unsupported tool; choose node, yarn, or pnpm",
-            Self::ComponentCount => "invalid version: expected major.minor.patch; example: node@22.0.0",
+            Self::ComponentCount => {
+                "invalid version: expected major.minor.patch; example: node@22.0.0"
+            }
             Self::NonAsciiDigits => "invalid version: use digits 0-9; example: node@22.0.0",
-            Self::LeadingZeros => "invalid version: leading zeros are not allowed; example: node@22.0.0",
+            Self::LeadingZeros => {
+                "invalid version: leading zeros are not allowed; example: node@22.0.0"
+            }
             Self::OutOfRange => "invalid version: number is too large; example: node@22.0.0",
         })
     }
@@ -450,7 +456,10 @@ mod tests {
                 InvalidStructure,
                 "invalid target: expected <tool>@<version>; example: node@22.0.0",
             ),
-            (UnsupportedTool, "unsupported tool; choose node, yarn, or pnpm"),
+            (
+                UnsupportedTool,
+                "unsupported tool; choose node, yarn, or pnpm",
+            ),
             (
                 ComponentCount,
                 "invalid version: expected major.minor.patch; example: node@22.0.0",
