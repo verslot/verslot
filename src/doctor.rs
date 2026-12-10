@@ -73,8 +73,7 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
             report.detail(format_args!("Storage: {}", display_path(storage.root())))?;
             report.detail(format_args!("Shims: {}", display_path(&shims)))?;
             let directory = report_shim_directory(&mut report, &shims, path)?;
-            let selections =
-                report_selections(&mut report, storage, directory == ShimDirectory::OnPath)?;
+            let selections = report_selections(&mut report, storage)?;
             (Some(shims), directory, selections)
         }
         Err(error) => {
@@ -184,7 +183,7 @@ fn report_shim_directory(
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             report.finding(format_args!(
-                "Verslot is not configured yet.\nRun `verslot setup` and follow its PATH instructions."
+                "Verslot setup is incomplete.\nRun `verslot setup` and follow its PATH instructions."
             ))?;
             return Ok(ShimDirectory::Missing);
         }
@@ -223,7 +222,6 @@ fn report_shim_directory(
 fn report_selections(
     report: &mut Report<'_>,
     storage: &Storage,
-    shims_on_path: bool,
 ) -> io::Result<[Option<Version>; 3]> {
     let selections = match storage.inspect_selections() {
         Ok(selections) => selections,
@@ -235,13 +233,6 @@ fn report_selections(
             return Ok([None, None, None]);
         }
     };
-    if shims_on_path && selections.iter().all(|state| matches!(state, Ok(None))) {
-        report.finding(format_args!(concat!(
-            "No tools selected.\n",
-            "Run `verslot use <tool>@<version>` to select an installed version.\n",
-            "Run `verslot install <tool>@<version>` first if needed."
-        )))?;
-    }
     report.detail(format_args!("Selections:"))?;
     let mut versions = [None; 3];
     for ((tool, state), version) in Tool::ALL.into_iter().zip(selections).zip(&mut versions) {

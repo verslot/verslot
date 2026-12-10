@@ -12,6 +12,7 @@ use crate::mutation::{
 use crate::output::format_path_for_display as display_path;
 use crate::shim::{COMMANDS, executable_name, is_command_file};
 use crate::storage::Storage;
+use crate::target::Tool;
 
 const RECEIPT: &str = ".verslot-shims";
 const LEGACY_RECEIPT_VERSION: &str = "verslot-shims-v1";
@@ -57,12 +58,48 @@ pub(crate) fn setup_locked(root: &Path, source: &Path) -> io::Result<SetupOutcom
     refresh_shims(root, source, |source, shim| fs::hard_link(source, shim))
 }
 
+pub(crate) fn setup_tool_locked(
+    root: &Path,
+    source: &Path,
+    tool: Tool,
+) -> io::Result<SetupOutcome> {
+    let directory = root.join("shims");
+    let previous = match fs::symlink_metadata(&directory) {
+        Ok(_) => Some(validate_owned_directory(root, &directory, false)?),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let names: Vec<_> = COMMANDS
+        .into_iter()
+        .map(|(name, owner)| (executable_name(name), owner))
+        .filter(|(name, owner)| {
+            owner.is_none_or(|owner| owner == tool)
+                || previous
+                    .as_deref()
+                    .is_some_and(|receipt| receipt.lines().skip(2).any(|entry| entry == name))
+        })
+        .map(|(name, _)| name)
+        .collect();
+    if previous.as_deref().is_some_and(|receipt| {
+        names
+            .iter()
+            .all(|name| receipt.lines().skip(2).any(|entry| entry == name))
+    }) {
+        return Ok(SetupOutcome {
+            directory,
+            cleanup_warning: None,
+        });
+    }
+    refresh_named_shims(root, source, &names, |source, shim| {
+        fs::hard_link(source, shim)
+    })
+}
+
 fn refresh_shims(
     root: &Path,
     source: &Path,
     create_hard_link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<SetupOutcome> {
-    let update_cleanup = crate::self_update::cleanup_pending(root)?;
     let installed = read_installations(root).map_err(|error| {
         io::Error::new(
             error.kind(),
@@ -79,6 +116,16 @@ fn refresh_shims(
         })
         .map(|(name, _)| executable_name(name))
         .collect();
+    refresh_named_shims(root, source, &names, create_hard_link)
+}
+
+fn refresh_named_shims(
+    root: &Path,
+    source: &Path,
+    names: &[String],
+    create_hard_link: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<SetupOutcome> {
+    let update_cleanup = crate::self_update::cleanup_pending(root)?;
     let directory = root.join("shims");
     let backup = root.join(".shims-previous");
     let backup_exists = match fs::symlink_metadata(&backup) {

@@ -47,7 +47,7 @@ fn install_requested_with_progress(
         target
     } else {
         let resolved = progress
-            .delayed_stage(&format!("Resolving {request}"), fetch_versions)
+            .delayed_stage(&format!("Preparing {request}"), fetch_versions)
             .and_then(|versions| {
                 versions
                     .into_iter()
@@ -89,6 +89,7 @@ fn install_with_progress(
             let archive = operation.join("archive");
             progress.set_target(target);
             let digest = download(target.version, &archive, progress)?;
+            progress.complete_download();
             progress.stage("Installing");
             match target.tool {
                 Tool::Node => {
@@ -140,6 +141,7 @@ fn install_at(
             validate_installation(&root, target).map_err(|error| {
                 format!("existing destination is not a complete installation: {error}")
             })?;
+            create_installed_tool_shims(&root, target)?;
             return Ok(format!("already installed {target}"));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -167,7 +169,10 @@ fn install_at(
     })();
     let cleanup_result = cleanup(&root, &operation);
     match (result, cleanup_result) {
-        (Ok(()), Ok(())) => Ok(format!("installed {target}")),
+        (Ok(()), Ok(())) => {
+            create_installed_tool_shims(&root, target)?;
+            Ok(format!("installed {target}"))
+        }
         (Ok(()), Err(error)) => Err(format!(
             "installation succeeded but cleanup failed at {}: {error}",
             operation.display()
@@ -178,6 +183,24 @@ fn install_at(
             operation.display()
         )),
     }
+}
+
+fn create_installed_tool_shims(root: &Path, target: &Target) -> Result<(), String> {
+    let outcome = std::env::current_exe()
+        .and_then(fs::canonicalize)
+        .and_then(|source| crate::setup::setup_tool_locked(root, &source, target.tool))
+        .map_err(|error| {
+            format!(
+                "{target} is installed but command shim setup failed: {error}; resolve the conflict and retry `verslot install {target}`"
+            )
+        })?;
+    if let Some(warning) = outcome.cleanup_warning {
+        crate::logger::print_stderr(
+            crate::logger::Symbol::None,
+            &format!("warning: {warning}\n"),
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

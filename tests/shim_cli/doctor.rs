@@ -68,7 +68,7 @@ fn unconfigured_and_installed_but_unselected_environments_are_read_only() {
             .success()
             .stderr("")
             .stdout(concat!(
-                "   Verslot is not configured yet.\n",
+                "   Verslot setup is incomplete.\n",
                 "   Run `verslot setup` and follow its PATH instructions.\n"
             ));
         assert_eq!(fixture.root.exists(), installed);
@@ -102,21 +102,52 @@ fn setup_without_a_selection_reports_the_missing_path_entry() {
 }
 
 #[test]
-fn setup_without_a_selection_suggests_use_and_install() {
-    let fixture = Fixture::new();
-    fixture.setup();
-    let shims = fixture.root.join("shims");
-    let relative_shims = shims.strip_prefix(&fixture.directory).unwrap();
+fn configured_environments_without_selected_tools_are_healthy() {
+    for installed in [false, true] {
+        let fixture = Fixture::new();
+        if installed {
+            fixture.seed("22.0.0");
+        }
+        fixture.setup();
+        let shims = fixture.root.join("shims");
+        let relative_shims = shims.strip_prefix(&fixture.directory).unwrap();
 
-    doctor(&fixture, &[relative_shims])
+        doctor(&fixture, &[relative_shims])
+            .assert()
+            .success()
+            .stderr("")
+            .stdout("   No issues found.\n");
+        doctor(&fixture, &[relative_shims])
+            .arg("--verbose")
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(predicate::str::contains("node: unselected"))
+            .stdout(predicate::str::contains("pnpm: unselected"))
+            .stdout(predicate::str::contains("yarn: unselected"))
+            .stdout(predicate::str::contains("Run `verslot").not())
+            .stdout(predicate::str::contains("No tools selected").not());
+        fixture.finish();
+    }
+}
+
+#[test]
+fn unselecting_the_last_tool_keeps_doctor_healthy() {
+    let fixture = Fixture::new();
+    select_node_with_bundles(&fixture);
+    fixture.setup();
+    fixture
+        .manager()
+        .args(["unuse", "node"])
+        .assert()
+        .success();
+    let shims = fixture.root.join("shims");
+
+    doctor(&fixture, &[&shims])
         .assert()
         .success()
         .stderr("")
-        .stdout(concat!(
-            "   No tools selected.\n",
-            "   Run `verslot use <tool>@<version>` to select an installed version.\n",
-            "   Run `verslot install <tool>@<version>` first if needed.\n"
-        ));
+        .stdout("   No issues found.\n");
     fixture.finish();
 }
 

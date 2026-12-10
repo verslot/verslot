@@ -64,7 +64,7 @@ fn selected_command(name: &str) -> io::Result<Command> {
     // read_selected validates under a shared lock and drops it before returning.
     let version = storage.read_selected(Tool::Node)?.ok_or_else(|| {
         io::Error::other(
-            "no Node.js version selected; run `verslot install node@<version>` and `verslot use node@<version>`",
+            "No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.",
         )
     })?;
     let root = fs::canonicalize(storage.root())?;
@@ -107,7 +107,7 @@ pub(crate) fn bundled_node_script(installation: &Path, name: &str) -> std::path:
 fn selected_pnpm_command(storage: &Storage) -> io::Result<Command> {
     let version = storage.read_selected(Tool::Pnpm)?.ok_or_else(|| {
         io::Error::other(
-            "no pnpm version selected; run `verslot install pnpm@<version>` and `verslot use pnpm@<version>`",
+            "No pnpm version selected.\nRun `verslot use pnpm@<version>` to select an installed version.",
         )
     })?;
     let root = fs::canonicalize(storage.root())?;
@@ -124,7 +124,7 @@ fn selected_pnpm_command(storage: &Storage) -> io::Result<Command> {
 fn selected_yarn_command(storage: &Storage) -> io::Result<Command> {
     let version = storage.read_selected(Tool::Yarn)?.ok_or_else(|| {
         io::Error::other(
-            "no Yarn version selected; run `verslot install yarn@<version>` and `verslot use yarn@<version>`",
+            "No Yarn version selected.\nRun `verslot use yarn@<version>` to select an installed version.",
         )
     })?;
     let root = fs::canonicalize(storage.root())?;

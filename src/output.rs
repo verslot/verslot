@@ -62,7 +62,8 @@ fn format_list(
             .collect();
     }
     if installations.is_empty() {
-        return "No installed versions\n".to_owned();
+        return "No tools installed yet.\nRun `verslot install <tool>@<version>` to get started.\n"
+            .to_owned();
     }
     let tool_width = installations
         .iter()
@@ -93,7 +94,7 @@ fn format_list(
 
 pub(crate) fn format_current(selected: &[Target], terminal: bool) -> String {
     if selected.is_empty() && terminal {
-        "No version selected\n".to_owned()
+        "No tools selected.\n".to_owned()
     } else {
         selected
             .iter()
@@ -125,30 +126,58 @@ fn format_error(error: &str) -> String {
     let Some((operation, reason)) = error.split_once(": ") else {
         return error.to_owned();
     };
+    let is_shim = crate::shim::COMMANDS[1..]
+        .iter()
+        .any(|(command, _)| *command == operation);
+    if is_shim
+        && matches!(
+            reason.lines().next(),
+            Some(
+                "No Node.js version selected."
+                    | "No Yarn version selected."
+                    | "No pnpm version selected."
+            )
+        )
+    {
+        return reason.to_owned();
+    }
     if let Some(target) = operation.strip_prefix("use ")
         && reason == format!("not installed: {target}")
     {
-        return format!("{target} is not installed\n\nRun `verslot install {target}` first.");
+        return format!("{target} is not installed\nRun `verslot install {target}` first.");
     }
     if let Some(target) = operation.strip_prefix("uninstall ")
         && reason == format!("cannot uninstall current version: {target}")
     {
         let tool = target.split_once('@').map_or(target, |(tool, _)| tool);
         return format!(
-            "{target} is currently selected\n\nSelect another version or run `verslot unuse {tool}` before uninstalling."
+            "{target} is currently selected\nSelect another version or run `verslot unuse {tool}` before uninstalling."
         );
     }
     // Keep committed-operation and cleanup diagnostics intact: they describe actual state.
-    if reason.contains("cleanup") {
+    if reason.contains("cleanup") || reason.contains(" is installed but command shim setup failed:") {
         return format!("{operation}:\n  {reason}");
     }
-    let action = operation
-        .strip_prefix("use ")
-        .map(|target| format!("select {target}"));
-    format!(
-        "failed to {}\n  {reason}",
-        action.as_deref().unwrap_or(operation)
-    )
+    let action = if is_shim {
+        format!("run {operation}")
+    } else if let Some(target) = operation.strip_prefix("use ") {
+        format!("select {target}")
+    } else if let Some(tool) = operation.strip_prefix("unuse ") {
+        format!("unselect {tool}")
+    } else if let Some(query) = operation.strip_prefix("list-remote ") {
+        format!("list remote versions for {query}")
+    } else {
+        match operation {
+            "setup" => "set up Verslot",
+            "list" => "list installed versions",
+            "current" => "read current selections",
+            "doctor" => "generate the diagnostic report",
+            "self update" => "update Verslot",
+            _ => operation,
+        }
+        .to_owned()
+    };
+    format!("failed to {action}\n  {reason}")
 }
 
 #[cfg(test)]
@@ -217,6 +246,31 @@ mod tests {
     }
 
     #[test]
+    fn command_errors_describe_the_action_that_failed() {
+        for (operation, action) in [
+            ("node", "run node"),
+            ("npm", "run npm"),
+            ("npx", "run npx"),
+            ("yarn", "run yarn"),
+            ("yarnpkg", "run yarnpkg"),
+            ("pnpm", "run pnpm"),
+            ("setup", "set up Verslot"),
+            ("list", "list installed versions"),
+            ("current", "read current selections"),
+            ("doctor", "generate the diagnostic report"),
+            ("self update", "update Verslot"),
+            ("use yarn@4.9.2", "select yarn@4.9.2"),
+            ("unuse yarn", "unselect yarn"),
+            ("list-remote yarn", "list remote versions for yarn"),
+        ] {
+            assert_eq!(
+                format_error(&format!("{operation}: permission denied")),
+                format!("failed to {action}\n  permission denied")
+            );
+        }
+    }
+
+    #[test]
     fn list_shows_only_tool_and_version_columns() {
         let installations = [
             "node@18.18.0".parse::<Target>().unwrap(),
@@ -269,11 +323,11 @@ mod tests {
     }
 
     #[test]
-    fn empty_list_preserves_terminal_and_redirected_messages() {
+    fn empty_terminal_list_offers_installation_guidance() {
         for color in [false, true] {
             assert_eq!(
                 format_list(&[], &[], true, color),
-                "No installed versions\n"
+                "No tools installed yet.\nRun `verslot install <tool>@<version>` to get started.\n"
             );
             assert_eq!(format_list(&[], &[], false, color), "");
         }
@@ -282,7 +336,7 @@ mod tests {
     #[test]
     fn current_decorates_only_empty_terminal_output() {
         let target: Target = "node@22.0.0".parse().unwrap();
-        assert_eq!(format_current(&[], true), "No version selected\n");
+        assert_eq!(format_current(&[], true), "No tools selected.\n");
         assert_eq!(format_current(&[], false), "");
         assert_eq!(format_current(&[target], true), "node@22.0.0\n");
     }
@@ -304,11 +358,11 @@ mod tests {
     fn errors_preserve_paths_and_offer_only_specific_recovery() {
         assert_eq!(
             format_error("use node@22.0.0: not installed: node@22.0.0"),
-            "node@22.0.0 is not installed\n\nRun `verslot install node@22.0.0` first."
+            "node@22.0.0 is not installed\nRun `verslot install node@22.0.0` first."
         );
         assert_eq!(
             format_error("uninstall node@22.0.0: cannot uninstall current version: node@22.0.0"),
-            "node@22.0.0 is currently selected\n\nSelect another version or run `verslot unuse node` before uninstalling."
+            "node@22.0.0 is currently selected\nSelect another version or run `verslot unuse node` before uninstalling."
         );
         assert_eq!(
             format_error("install node@22.0.0: open C:\\data: permission denied"),
@@ -317,6 +371,10 @@ mod tests {
         assert_eq!(
             format_error("install node@22.0.0: installed, but cleanup failed: C:\\tmp"),
             "install node@22.0.0:\n  installed, but cleanup failed: C:\\tmp"
+        );
+        assert_eq!(
+            format_error("install node@22.0.0: node@22.0.0 is installed but command shim setup failed: permission denied"),
+            "install node@22.0.0:\n  node@22.0.0 is installed but command shim setup failed: permission denied"
         );
     }
 }

@@ -113,6 +113,56 @@ fn file_identity(path: &Path) -> (u64, u64) {
 }
 
 #[test]
+fn installing_tools_adds_their_shims_without_inspecting_other_installations() {
+    let fixture = Fixture::new();
+    fs::write(
+        fixture.root.join("installs/pnpm/10.26.1/.verslot-install"),
+        b"invalid receipt",
+    )
+    .unwrap();
+    let _lock = acquire_exclusive_lock(&fixture.root).unwrap();
+    for (tool, commands) in [
+        (Tool::Node, vec!["verslot", "node", "npm", "npx"]),
+        (
+            Tool::Yarn,
+            vec!["verslot", "node", "npm", "npx", "yarn", "yarnpkg"],
+        ),
+    ] {
+        let outcome = setup_tool_locked(&fixture.root, &fixture.source, tool).unwrap();
+        let receipt = validate_owned_directory(&fixture.root, &outcome.directory, false).unwrap();
+        assert_eq!(
+            receipt.lines().skip(2).collect::<Vec<_>>(),
+            commands
+                .iter()
+                .map(|name| executable_name(name))
+                .collect::<Vec<_>>()
+        );
+        assert!(outcome.cleanup_warning.is_none());
+    }
+    drop(_lock);
+    fixture.finish();
+}
+
+#[test]
+fn installing_more_versions_keeps_the_existing_shim_generation() {
+    let fixture = Fixture::new();
+    let _lock = acquire_exclusive_lock(&fixture.root).unwrap();
+    let outcome = setup_tool_locked(&fixture.root, &fixture.source, Tool::Node).unwrap();
+    let executable = outcome.directory.join(executable_name("verslot"));
+    let identity = file_identity(&executable);
+    let receipt = fs::read(outcome.directory.join(RECEIPT)).unwrap();
+    fs::write(&fixture.source, b"different executable").unwrap();
+
+    setup_tool_locked(&fixture.root, &fixture.source, Tool::Node).unwrap();
+
+    assert_eq!(file_identity(&executable), identity);
+    assert_eq!(fs::read(&executable).unwrap(), b"old executable");
+    assert_eq!(fs::read(outcome.directory.join(RECEIPT)).unwrap(), receipt);
+    drop(_lock);
+    fixture.finish();
+}
+
+#[test]
 fn setup_repeats_and_refreshes_the_complete_owned_generation() {
     let fixture = Fixture::new();
     let directory = fixture.setup().unwrap();

@@ -33,7 +33,7 @@ impl FromStr for RemoteQuery {
             return Ok(Self::PnpmLatest);
         }
         let invalid = || {
-            "invalid remote query: expected <tool>, <tool>@<numeric-prefix>, node@lts, or pnpm@latest; use one to three ASCII decimal components without leading zeros, each within 0..=4294967295".to_owned()
+            "expected a tool name or numeric version prefix, such as yarn or yarn@4".to_owned()
         };
         let (tool, prefix) = input
             .split_once('@')
@@ -56,7 +56,14 @@ impl FromStr for RemoteQuery {
                     || part.parse::<u32>().is_err()
             })
         {
-            return Err(invalid());
+            let reason = match prefix {
+                "lts" => "`lts` is only supported for Node.js.",
+                "latest" => "`latest` is only supported for pnpm.",
+                _ => return Err(invalid()),
+            };
+            return Err(format!(
+                "{reason}\nRun `verslot list-remote {tool}` to list available versions."
+            ));
         }
         Ok(Self::Prefix(tool, prefix.to_owned()))
     }

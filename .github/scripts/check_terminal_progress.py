@@ -91,9 +91,14 @@ def check_output(test, mode, stdout, stderr):
     if "1 passed; 0 failed" not in stdout:
         raise AssertionError("The exact smoke test did not run and pass")
     target = "node@18.20.8" if test == TESTS[0] else "node@22.0.0"
-    for stage in ["Fetching checksums", "Downloading", "Verifying", "Installing"]:
+    for stage in ["Preparing", "Downloading", "Installing"]:
         if f"{stage} {target}" not in stderr or stage in stdout:
             raise AssertionError(f"Missing or misplaced stderr stage: {stage}")
+    for stage in ["Resolving", "Fetching checksums", "Verifying"]:
+        if stage in stderr:
+            raise AssertionError(f"Unexpected internal stage: {stage}")
+    if f"Downloaded {target} " not in stderr:
+        raise AssertionError("Missing completed download summary")
     if "Downloaded " in stdout or any(dot in stdout for dot in DOTS):
         raise AssertionError("Progress leaked to stdout")
     if mode == "redirected":
@@ -105,13 +110,13 @@ def check_output(test, mode, stdout, stderr):
         raise AssertionError("The PTY did not exercise animated terminal output")
 
     if test == TESTS[0]:
-        if "Resolving node@18" not in stderr or "Resolving" in stdout:
-            raise AssertionError("Missing or misplaced resolution stage")
-        amounts = ["1024 bytes", "4097 bytes"]
+        if not re.search(r"Preparing node@18(?:\s|\x1b)", stderr):
+            raise AssertionError("Missing preparation for the requested version")
+        amounts = ["1.02 kB", "4.10 kB"]
         amounts += (
-            ["50%  2048/4096 bytes", "100%  4096/4096 bytes"]
+            ["50%  2.05 kB/4.10 kB", "100%  4.10 kB/4.10 kB"]
             if mode == "pty"
-            else ["2048/4096 bytes (50%)", "4096/4096 bytes (100%)"]
+            else ["2.05 kB/4.10 kB (50%)", "4.10 kB/4.10 kB (100%)"]
         )
         for amount in amounts:
             if amount not in stderr:
@@ -122,8 +127,13 @@ def check_output(test, mode, stdout, stderr):
             raise AssertionError("Animation did not stop before final output")
         if mode == "pty":
             plain = re.sub(r"\x1b\[[0-9;]*m", "", before)
+            if f"   Downloaded {target} 4.10 kB" not in plain:
+                raise AssertionError("Missing concise completed download summary")
+            for stage in ["Preparing", "Installing"]:
+                if f"   {stage} {target}" in plain:
+                    raise AssertionError(f"Temporary stage left a completed line: {stage}")
             frames = re.findall(
-                rf"([{DOTS}])  Downloading {re.escape(target)} 1024 bytes", plain
+                rf"([{DOTS}])  Downloading {re.escape(target)} 1\.02 kB", plain
             )
             if len(set(frames)) < 2:
                 raise AssertionError(
@@ -136,7 +146,7 @@ def check_output(test, mode, stdout, stderr):
             last_stage = before.rsplit("Installing", 1)[-1]
             if not re.search(r"\x1b\[[0-9;]*K", last_stage):
                 raise AssertionError(
-                    "Progress line was not cleared before the final marker"
+                    "Installation progress was not cleared before the final marker"
                 )
     else:
         duplicate = "already installed node@22.0.0"
@@ -150,7 +160,8 @@ def check_output(test, mode, stdout, stderr):
         if stderr.count("expected invalid archive failure:") != 2:
             raise AssertionError("Known/unknown installation failure paths did not run")
         if mode == "redirected" and (
-            "(100%)" not in stderr or not re.search(r"Downloaded \d+ bytes\n", stderr)
+            "(100%)" not in stderr
+            or not re.search(r"Downloaded \d+(?:\.\d+)? (?:B|kB|MB|GB|TB|PB|EB)\n", stderr)
         ):
             raise AssertionError("Lifecycle did not exercise known and unknown totals")
 

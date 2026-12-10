@@ -224,7 +224,7 @@ pub(crate) fn download_archive(
     let distribution = Distribution::current(version)?;
     let agent = download::download_agent();
     let deadline = Instant::now() + Duration::from_secs(15 * 60);
-    progress.stage("Fetching checksums");
+    progress.stage("Preparing");
     let metadata = fetch_json(
         &agent,
         &format!("{RELEASES}/tags/v{version}"),
@@ -258,7 +258,6 @@ fn copy_verified(
         File::create_new(archive).map_err(|error| format!("create pnpm archive: {error}"))?;
     let digest =
         download::copy_bounded_with_progress(reader, &mut output, asset.size, deadline, progress)?;
-    progress.stage("Verifying");
     if digest != asset.digest
         || output.metadata().map_err(|error| error.to_string())?.len() != asset.size
     {

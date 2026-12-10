@@ -66,7 +66,7 @@ fn download_distribution_with_progress(
     progress: &mut Progress<'_>,
 ) -> Result<String, String> {
     let deadline = Instant::now() + DOWNLOAD_TIMEOUT;
-    progress.stage("Fetching checksums");
+    progress.stage("Preparing");
     let mut checksums = fetch_response(agent, &distribution.checksum_url, deadline)?;
     let mut checksum_bytes = Vec::new();
     copy_bounded(
@@ -93,7 +93,6 @@ fn download_distribution_with_progress(
         progress,
     )
     .map_err(|error| format!("download archive {}: {error}", distribution.archive_url))?;
-    progress.stage("Verifying");
     if digest != expected {
         return Err(format!(
             "verify archive {}: SHA-256 mismatch (expected {expected}, received {digest})",

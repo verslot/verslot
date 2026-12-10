@@ -153,7 +153,7 @@ fn missing_or_invalid_pnpm_selections_do_not_fall_back_or_disable_node() {
         .assert()
         .code(1)
         .stdout("")
-        .stderr(predicate::str::contains("no pnpm version selected"));
+        .stderr(predicate::str::contains("No pnpm version selected."));
     select_pnpm(&fixture, "12");
     fs::remove_file(installation.join(executable_name("pnpm"))).unwrap();
     fixture

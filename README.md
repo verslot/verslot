@@ -11,9 +11,10 @@ verslot install node@24
 verslot use node@24
 ```
 
-After installing the first version of a tool, rerun `setup` from the installed
-Verslot executable to add that tool's shims. Then run `node --version` to check
-the selection. Use `yarn@<version>` in the same commands to manage Yarn, which
+Installing a tool automatically creates its command shims. Put
+`%LOCALAPPDATA%\verslot\shims` (Windows) or `$HOME/.verslot/shims` (macOS/Linux)
+first on `PATH`, then run `node --version` to check the selection.
+Use `yarn@<version>` in the same commands to manage Yarn, which
 requires Node.js on `PATH`. Use `pnpm@<version>` to manage official standalone
 pnpm 10.x–12.x releases, which run independently of the selected Node.js.
 See [pnpm support](docs/pnpm.md) for availability and project-version behavior.

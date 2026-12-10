@@ -6,7 +6,6 @@ Use the existing commands to manage pnpm independently of Node.js and Yarn:
 verslot list-remote pnpm
 verslot ls-remote pnpm@latest
 verslot install pnpm@12
-verslot setup
 verslot use pnpm@12
 pnpm --version
 verslot unuse pnpm
@@ -16,8 +15,8 @@ verslot uninstall pnpm@12.26.0
 Replace the uninstall example with the complete version you installed.
 Installation resolves partial versions to the newest official catalog match;
 selection resolves them to the newest installed match. Selected versions cannot
-be uninstalled. Rerun `setup` after the first installation or final removal to
-synchronize the pnpm entry in the existing shared PATH directory.
+be uninstalled. Installation automatically adds the pnpm shim to the shared
+PATH directory. Rerun `setup` after final removal to remove its entry.
 
 Verslot supports stable pnpm 10.x, 11.x and 12.x releases with an official
 standalone artifact and SHA-256 digest in the `pnpm/pnpm` GitHub Release metadata.

@@ -1,7 +1,7 @@
 use std::io::{self, IsTerminal, Write};
 use std::time::{Duration, Instant};
 
-use indicatif::{ProgressBar, ProgressDrawTarget, ProgressStyle};
+use indicatif::{DecimalBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 
 use crate::logger;
 use crate::target::Target;
@@ -123,9 +123,11 @@ impl<'a> Progress<'a> {
     }
 
     fn terminal_stage(bar: &ProgressBar, message: &str) {
+        bar.disable_steady_tick();
         bar.set_style(Self::spinner_style());
         bar.set_message(Self::terminal_message(bar, message));
         bar.unset_length();
+        bar.reset();
         bar.force_draw();
         bar.enable_steady_tick(Duration::from_millis(100));
     }
@@ -203,12 +205,13 @@ impl<'a> Progress<'a> {
                 if total != bar.length() {
                     bar.set_style(Self::spinner_style());
                 }
+                let amount = DecimalBytes(bytes);
                 if let Some(total) = total {
                     let percentage = u128::from(bytes) * 100 / u128::from(total);
-                    bar.set_message(format!("{percentage}%  {bytes}/{total} bytes"));
+                    bar.set_message(format!("{percentage}%  {amount}/{}", DecimalBytes(total)));
                 } else {
                     let label = Self::terminal_message(bar, "Downloading");
-                    bar.set_message(format!("{label} {bytes} bytes"));
+                    bar.set_message(format!("{label} {amount}"));
                 }
                 if total.is_none() {
                     bar.unset_length();
@@ -222,12 +225,42 @@ impl<'a> Progress<'a> {
     }
 
     fn byte_amount(bytes: u64, total: Option<u64>) -> String {
+        let amount = DecimalBytes(bytes);
         match total {
             Some(total) => {
                 let percentage = u128::from(bytes) * 100 / u128::from(total);
-                format!("{bytes}/{total} bytes ({percentage}%)")
+                format!("{amount}/{} ({percentage}%)", DecimalBytes(total))
             }
-            None => format!("{bytes} bytes"),
+            None => amount.to_string(),
+        }
+    }
+
+    pub(crate) fn complete_download(&mut self) {
+        match self {
+            Self::Plain {
+                writer,
+                last_update,
+                target,
+                ..
+            } => {
+                let amount = DecimalBytes(last_update.map_or(0, |(bytes, _)| bytes));
+                let message = match target {
+                    Some(target) => format!("Downloaded {target} {amount}"),
+                    None => format!("Downloaded {amount}"),
+                };
+                Self::write_plain(writer, &message);
+            }
+            Self::Terminal(bar) => {
+                let message = format!(
+                    "{} {}",
+                    Self::terminal_message(bar, "Downloaded"),
+                    DecimalBytes(bar.position())
+                );
+                bar.disable_steady_tick();
+                bar.finish_and_clear();
+                bar.println(logger::format_lines(logger::Symbol::None, &message, false));
+            }
+            Self::Silent | Self::Stderr => {}
         }
     }
 
@@ -300,6 +333,145 @@ mod tests {
         }
     }
 
+    #[derive(Debug)]
+    struct StageScreen(Arc<Mutex<Vec<String>>>);
+
+    impl indicatif::TermLike for StageScreen {
+        fn width(&self) -> u16 {
+            120
+        }
+
+        fn move_cursor_up(&self, n: usize) -> io::Result<()> {
+            assert_eq!(n, 0, "redrawing must not reach completed stages");
+            Ok(())
+        }
+
+        fn move_cursor_down(&self, n: usize) -> io::Result<()> {
+            assert_eq!(n, 0);
+            Ok(())
+        }
+
+        fn move_cursor_right(&self, n: usize) -> io::Result<()> {
+            assert_eq!(n, 0);
+            Ok(())
+        }
+
+        fn move_cursor_left(&self, n: usize) -> io::Result<()> {
+            assert_eq!(n, 0);
+            Ok(())
+        }
+
+        fn write_line(&self, line: &str) -> io::Result<()> {
+            self.write_str(line)?;
+            self.0.lock().unwrap().push(String::new());
+            Ok(())
+        }
+
+        fn write_str(&self, text: &str) -> io::Result<()> {
+            let text = text.replace("\x1b[36m", "").replace("\x1b[0m", "");
+            let mut lines = self.0.lock().unwrap();
+            for character in text.chars() {
+                if lines.last().is_none_or(|line| line.chars().count() == 120) {
+                    lines.push(String::new());
+                }
+                lines.last_mut().unwrap().push(character);
+            }
+            Ok(())
+        }
+
+        fn clear_line(&self) -> io::Result<()> {
+            if let Some(line) = self.0.lock().unwrap().last_mut() {
+                line.clear();
+            }
+            Ok(())
+        }
+
+        fn flush(&self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn single_stage_operations_leave_only_the_final_output() {
+        for stage in ["Fetching versions", "Uninstalling"] {
+            let lines = Arc::new(Mutex::new(Vec::new()));
+            let bar = ProgressBar::with_draw_target(
+                None,
+                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+            );
+            let mut progress = Progress::Terminal(bar.clone());
+            progress.stage(stage);
+            assert!(lines.lock().unwrap()[0].contains(stage));
+            progress.finish();
+            bar.println("operation result");
+            let lines = lines.lock().unwrap();
+            let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
+            assert_eq!(actual, ["operation result"]);
+        }
+    }
+
+    #[test]
+    fn installation_keeps_only_the_download_summary_and_final_result() {
+        for total in [Some(4096), None] {
+            let lines = Arc::new(Mutex::new(Vec::new()));
+            let bar = ProgressBar::with_draw_target(
+                None,
+                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+            );
+            let mut progress = Progress::Terminal(bar.clone());
+            progress.stage("Preparing node@18");
+            progress.set_target(&"node@18.20.8".parse().unwrap());
+            progress.stage("Preparing");
+            progress.stage("Downloading");
+            progress.set_download_total(total);
+            for bytes in [0, 1024, 2048, 4096] {
+                progress.downloaded(bytes, true);
+            }
+            assert_eq!(lines.lock().unwrap().len(), 1);
+            progress.complete_download();
+            progress.stage("Installing");
+            assert_eq!(lines.lock().unwrap().len(), 2);
+            progress.finish();
+            progress.stage("must not appear after return");
+            bar.println("✔  Installed node@18.20.8");
+            let lines = lines.lock().unwrap();
+            let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
+            assert_eq!(actual, ["Downloaded node@18.20.8 4.10 kB", "✔  Installed node@18.20.8"]);
+        }
+    }
+
+    #[test]
+    fn installation_failures_leave_no_temporary_stage_or_false_download_summary() {
+        for download_completed in [false, true] {
+            let lines = Arc::new(Mutex::new(Vec::new()));
+            let bar = ProgressBar::with_draw_target(
+                None,
+                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+            );
+            let mut progress = Progress::Terminal(bar.clone());
+            progress.set_target(&"node@18.20.8".parse().unwrap());
+            progress.stage("Preparing");
+            progress.stage("Downloading");
+            progress.set_download_total(Some(100));
+            progress.downloaded(25, true);
+            if download_completed {
+                progress.downloaded(100, true);
+                progress.complete_download();
+                progress.stage("Installing");
+            }
+            progress.finish();
+            bar.println("✘  error: installation failed");
+            let lines = lines.lock().unwrap();
+            let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
+            let expected = if download_completed {
+                vec!["Downloaded node@18.20.8 100 B", "✘  error: installation failed"]
+            } else {
+                vec!["✘  error: installation failed"]
+            };
+            assert_eq!(actual, expected);
+        }
+    }
+
     #[test]
     fn fast_resolution_does_not_draw_or_replace_the_following_stage() {
         for failed in [false, true] {
@@ -325,7 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn slow_resolution_draws_after_the_delay_and_cleans_up_before_the_next_stage() {
+    fn slow_resolution_draws_after_the_delay_and_is_replaced_by_the_next_stage() {
         let output = Arc::new(Mutex::new(String::new()));
         let (drawn, observed) = std::sync::mpsc::channel();
         let bar = ProgressBar::with_draw_target(
@@ -376,7 +548,7 @@ mod tests {
         progress.downloaded(50, true);
         progress.stage("Installing");
         progress.finish();
-        assert_eq!(*output.lock().unwrap(), b"   Resolving node@18\n   Downloading node@18.20.8\n   Downloaded 50/100 bytes (50%)\n   Installing node@18.20.8\n");
+        assert_eq!(*output.lock().unwrap(), b"   Resolving node@18\n   Downloading node@18.20.8\n   Downloaded 50 B/100 B (50%)\n   Installing node@18.20.8\n");
     }
 
     #[test]
@@ -398,7 +570,7 @@ mod tests {
             assert!(first.contains("50"), "{first}");
             output.lock().unwrap().clear();
             progress.downloaded(101, true);
-            assert_eq!(bar.message(), "Downloading node@18.20.8 101 bytes");
+            assert_eq!(bar.message(), "Downloading node@18.20.8 101 B");
             assert!(output.lock().unwrap().contains("Downloading node@18.20.8"));
             assert_eq!(bar.length(), None);
             progress.stage("Installing");
@@ -437,8 +609,8 @@ mod tests {
             for text in [
                 "Fetching checksums",
                 "50%",
-                "2048/4096 bytes",
-                "Downloading 4097 bytes",
+                "2.05 kB/4.10 kB",
+                "Downloading 4.10 kB",
             ] {
                 assert!(output.contains(text), "{output}");
             }
@@ -532,7 +704,7 @@ mod tests {
         progress.stage("Verifying");
         progress.finish();
         drop(progress);
-        assert_eq!(output, b"   Downloading archive...\n   Downloaded 0 bytes\n   Downloaded 2 bytes\n   Downloaded 4 bytes\n   Downloaded 5 bytes\n   Verifying\n");
+        assert_eq!(output, b"   Downloading archive...\n   Downloaded 0 B\n   Downloaded 2 B\n   Downloaded 4 B\n   Downloaded 5 B\n   Verifying\n");
     }
 
     #[test]
@@ -569,7 +741,7 @@ mod tests {
         progress.stage("Verifying");
         progress.finish();
         drop(progress);
-        assert_eq!(output, b"   Downloading archive...\n   Downloaded 0/4 bytes (0%)\n   Downloaded 2/4 bytes (50%)\n   Downloaded 4/4 bytes (100%)\n   Downloaded 5 bytes\n   Downloaded 6 bytes\n   Verifying\n");
+        assert_eq!(output, b"   Downloading archive...\n   Downloaded 0 B/4 B (0%)\n   Downloaded 2 B/4 B (50%)\n   Downloaded 4 B/4 B (100%)\n   Downloaded 5 B\n   Downloaded 6 B\n   Verifying\n");
     }
 
     #[test]
@@ -578,12 +750,12 @@ mod tests {
         let mut progress = Progress::Terminal(bar.clone());
         progress.set_download_total(Some(1000));
         progress.downloaded(999, true);
-        assert_eq!(bar.message(), "99%  999/1000 bytes");
+        assert_eq!(bar.message(), "99%  999 B/1.00 kB");
         assert_eq!(bar.position(), 999);
         assert_eq!(bar.length(), Some(1000));
 
         progress.downloaded(1001, true);
-        assert_eq!(bar.message(), "Downloading 1001 bytes");
+        assert_eq!(bar.message(), "Downloading 1.00 kB");
         assert_eq!(bar.length(), None);
         progress.finish();
     }
@@ -598,41 +770,92 @@ mod tests {
         progress.downloaded(u64::MAX - 1, true);
         progress.finish();
         drop(progress);
-        assert_eq!(output, b"   Downloaded 999/1000 bytes (99%)\n   Downloaded 18446744073709551614/18446744073709551615 bytes (99%)\n");
+        assert_eq!(output, b"   Downloaded 999 B/1.00 kB (99%)\n   Downloaded 18.45 EB/18.45 EB (99%)\n");
+    }
+
+    #[test]
+    fn unknown_download_sizes_switch_units_every_thousand_bytes() {
+        let mut output = Vec::new();
+        let mut plain = Progress::plain(&mut output);
+        let bar = ProgressBar::hidden();
+        let mut terminal = Progress::Terminal(bar.clone());
+        let mut expected_output = String::new();
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (999, "999 B"),
+            (1_000, "1.00 kB"),
+            (1_024, "1.02 kB"),
+            (999_000, "999.00 kB"),
+            (1_000_000, "1.00 MB"),
+            (1_500_000, "1.50 MB"),
+            (1_000_000_000, "1.00 GB"),
+            (1_000_000_000_000, "1.00 TB"),
+            (1_000_000_000_000_000, "1.00 PB"),
+            (1_000_000_000_000_000_000, "1.00 EB"),
+            (u64::MAX, "18.45 EB"),
+        ] {
+            plain.downloaded(bytes, true);
+            terminal.downloaded(bytes, true);
+            assert_eq!(bar.message(), format!("Downloading {expected}"));
+            expected_output.push_str(&format!("   Downloaded {expected}\n"));
+        }
+        plain.finish();
+        terminal.finish();
+        drop(plain);
+        assert_eq!(output, expected_output.as_bytes());
+    }
+
+    #[test]
+    fn known_download_sizes_scale_each_amount_and_preserve_percentages() {
+        let mut output = Vec::new();
+        let mut plain = Progress::plain(&mut output);
+        let bar = ProgressBar::hidden();
+        let mut terminal = Progress::Terminal(bar.clone());
+        plain.set_download_total(Some(2_000_000));
+        terminal.set_download_total(Some(2_000_000));
+        for progress in [&mut plain, &mut terminal] {
+            progress.downloaded(0, true);
+            progress.downloaded(1_000, true);
+            progress.downloaded(1_000_000, true);
+        }
+        assert_eq!(bar.message(), "50%  1.00 MB/2.00 MB");
+        terminal.downloaded(2_000_001, true);
+        assert_eq!(bar.message(), "Downloading 2.00 MB");
+        assert_eq!(bar.length(), None);
+        plain.downloaded(2_000_001, true);
+        plain.finish();
+        terminal.finish();
+        drop(plain);
+        assert_eq!(output, b"   Downloaded 0 B/2.00 MB (0%)\n   Downloaded 1.00 kB/2.00 MB (0%)\n   Downloaded 1.00 MB/2.00 MB (50%)\n   Downloaded 2.00 MB\n");
     }
 
     #[test]
     #[ignore = "manual terminal and redirected-output smoke; includes deliberate pauses"]
     fn stage_output_smoke() {
         let mut progress = Progress::stderr();
-        progress.delayed_stage("Resolving node@18", || {
+        progress.delayed_stage("Preparing node@18", || {
             std::thread::sleep(Duration::from_millis(350));
         });
         progress.set_target(&"node@18.20.8".parse().unwrap());
-        for stage in [
-            "Fetching checksums",
-            "Downloading",
-            "Verifying",
-            "Installing",
-        ] {
-            progress.stage(stage);
-            if stage == "Downloading" {
-                progress.downloaded(0, true);
-                progress.downloaded(1024, false);
-                std::thread::sleep(Duration::from_millis(350));
-                progress.downloaded(2048, false);
-                std::thread::sleep(Duration::from_millis(350));
-                progress.downloaded(2048, true);
-                progress.set_download_total(Some(4096));
-                progress.downloaded(2048, true);
-                std::thread::sleep(Duration::from_millis(350));
-                progress.downloaded(4096, true);
-                std::thread::sleep(Duration::from_millis(350));
-                // Demonstrate immediate return to byte-only display on inconsistency.
-                progress.downloaded(4097, true);
-            }
-            std::thread::sleep(Duration::from_millis(350));
-        }
+        progress.stage("Preparing");
+        std::thread::sleep(Duration::from_millis(350));
+        progress.stage("Downloading");
+        progress.downloaded(0, true);
+        progress.downloaded(1024, false);
+        std::thread::sleep(Duration::from_millis(350));
+        progress.downloaded(2048, false);
+        std::thread::sleep(Duration::from_millis(350));
+        progress.downloaded(2048, true);
+        progress.set_download_total(Some(4096));
+        progress.downloaded(2048, true);
+        std::thread::sleep(Duration::from_millis(350));
+        progress.downloaded(4096, true);
+        std::thread::sleep(Duration::from_millis(350));
+        // Demonstrate immediate return to byte-only display on inconsistency.
+        progress.downloaded(4097, true);
+        progress.complete_download();
+        progress.stage("Installing");
+        std::thread::sleep(Duration::from_millis(350));
         progress.finish();
         eprintln!("stage output smoke complete");
     }
