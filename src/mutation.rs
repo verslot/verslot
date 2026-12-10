@@ -142,6 +142,8 @@ pub(crate) fn reject_switch_residue(root: &Path) -> io::Result<()> {
         ".node-previous",
         ".yarn-next",
         ".yarn-previous",
+        ".pnpm-next",
+        ".pnpm-previous",
     ] {
         let path = current.join(name);
         match fs::symlink_metadata(&path) {

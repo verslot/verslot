@@ -32,9 +32,8 @@ to pass before merging a pull request.
 
 Link the Issue in the PR (for example, `Closes #123`), describe resulting behavior,
 and record actual validation and any limitations. Update README when usage changes.
-Describe user-visible changes in Conventional Commits so release-plz can include
-them in the changelog. The commit format is
-`<type>(<scope>): <imperative description>`, with lowercase type/scope and a concise
+Describe user-visible changes in Conventional Commits. The commit format is
+`<type>(<scope>): <imperative description>`, with a lowercase type and a concise
 subject. Inspect the staged diff before committing.
 
 Pure documentation changes need no Cargo checks. Code changes and every version
@@ -53,28 +52,49 @@ honestly; retained M5 acceptance is historical evidence, not new execution.
 
 ## Versions
 
-Use release-plz to determine the next version from commits since the latest
+Determine the next version from user-visible changes since the latest
 version tag. On the current 0.x series, `fix` and `perf` increment the patch
-version, and `feat` and breaking changes increment the minor version. Other
-changes are included when a release is prepared for an eligible commit.
+version, and `feat` and breaking changes increment the minor version. Ordinary
+commits of other types do not trigger releases or appear in the changelog.
 An Issue may close when its fix merges; CHANGELOG and Release separately identify
 the first version containing it. Publish when needed, without a fixed schedule.
 
+Use uv and Git to prepare a release locally. The scripts require Python 3.11
+or later and use only the standard library; no dependency installation is needed:
+
+```text
+uv run scripts/main.py pre-release --dry-run
+uv run scripts/main.py pre-release
+```
+
+Console output uses standard-library logging with ordinary and dim text.
+Changelog previews are printed as literal text without line wrapping.
+
+The script requires complete Git history and local release tags. Fetch tags
+before preparing a release. It uses the highest stable `vX.Y.Z` tag reachable
+from `HEAD` as the baseline, groups commits into Features, Bug Fixes and
+Performance, and retains breaking changes and their descriptions separately.
+It updates only the package version in `Cargo.toml`, Verslot's own entry in
+`Cargo.lock`, and a new version section in `CHANGELOG.md`. Historical changelog
+sections and dependency versions are preserved. Dry run prints the calculated
+version and changelog without changing files.
+
+The project version must match either the baseline or the calculated target.
+The manifest and lockfile must agree. If the target version is already prepared,
+the script verifies its changelog and exits without changing files. Unexpected
+versions or stale release notes fail without writes; review or revert the
+preparation before retrying. The script does not commit, create tags or publish.
+Run its fixture tests with
+`uv run python -B -m unittest discover -s scripts/tests`.
+
 ## Release procedure
 
-1. When ready to release, pause unrelated changes to `dev`, then open
-   **Actions → Prepare release patch → Run workflow** and select `dev`.
-   The workflow runs release-plz and shows the source SHA,
-   proposed version and changelog diff in the run summary. If there are no
-   release changes, stop. Otherwise, download `release-patch` from Artifacts
-   and extract `release.patch`. On a clean, up-to-date `dev` checkout, confirm
-   that `git rev-parse HEAD` matches the source SHA in the summary. If `dev`
-   has advanced, run the workflow again for its latest commit. Check the patch
-   with `git apply --check <path-to-release.patch>`, then apply it with
-   `git apply <path-to-release.patch>`. Review `Cargo.toml`, `Cargo.lock` and
-   the new version section in `CHANGELOG.md`. Check that locked dependency
-   versions are still pinned and add migration instructions for any incompatible
-   changes.
+1. When ready to release, pause unrelated changes to `dev` and start from a
+   clean, up-to-date `dev` checkout. Preview the release with the `pre-release`
+   dry-run command above, then run it without `--dry-run` to update the version
+   and changelog. If no release is needed, stop. Review all three files. Check
+   that locked dependency versions are still pinned and add migration
+   instructions for any incompatible changes.
    Record the first binary release in CHANGELOG and update README's pending-release
    wording when publishing it.
 2. Run all four checks, commit the three files as `chore(release): prepare vX.Y.Z`,

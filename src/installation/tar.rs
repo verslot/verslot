@@ -102,8 +102,8 @@ pub(super) fn extract(archive: File, destination: &mut Extraction<'_>) -> io::Re
                     return Err(invalid("invalid tar directory payload"));
                 }
                 destination.add_directory_entry(&relative)?;
-            } else if kind.is_symlink() {
-                if !destination.allow_links {
+            } else if kind.is_symlink() || (kind.is_hard_link() && destination.flat_package) {
+                if kind.is_symlink() && !destination.allow_links {
                     return Err(invalid("package archives must not contain links"));
                 }
                 if size != 0 {
@@ -116,6 +116,10 @@ pub(super) fn extract(archive: File, destination: &mut Extraction<'_>) -> io::Re
                     .unwrap_or_default();
                 let target =
                     effective_name(long_link.take(), fields.remove("linkpath"), header_link)?;
+                if kind.is_hard_link() {
+                    destination.copy_pnpm_hard_link(&relative, &target)?;
+                    continue;
+                }
                 let target = std::str::from_utf8(&target)
                     .map_err(|_| invalid("link target is not UTF-8"))?;
                 #[cfg(unix)]

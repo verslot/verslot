@@ -169,7 +169,7 @@ fn download_with(
     progress: &mut Progress<'_>,
 ) -> Result<String, String> {
     let deadline = Instant::now() + Duration::from_secs(15 * 60);
-    progress.stage("Fetching checksums");
+    progress.stage("Preparing");
     let metadata = fetch_json(agent, metadata_url, METADATA_LIMIT, deadline)?;
     let expected = expected_digest(&metadata, version)?;
     progress.stage("Downloading");
@@ -184,7 +184,6 @@ fn download_with(
         deadline,
         progress,
     )?;
-    progress.stage("Verifying");
     if digest != expected {
         return Err(format!(
             "verify Yarn archive: SHA-512 mismatch (expected {expected}, received {digest})"

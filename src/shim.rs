@@ -8,13 +8,14 @@ use crate::installation::{real_directory, regular_file};
 use crate::storage::Storage;
 use crate::target::{Target, Tool};
 
-pub(crate) const COMMANDS: [(&str, Option<Tool>); 6] = [
+pub(crate) const COMMANDS: [(&str, Option<Tool>); 7] = [
     ("verslot", None),
     ("node", Some(Tool::Node)),
     ("npm", Some(Tool::Node)),
     ("npx", Some(Tool::Node)),
     ("yarn", Some(Tool::Yarn)),
     ("yarnpkg", Some(Tool::Yarn)),
+    ("pnpm", Some(Tool::Pnpm)),
 ];
 
 pub(crate) fn executable_name(command: &str) -> String {
@@ -56,11 +57,14 @@ fn selected_command(name: &str) -> io::Result<Command> {
     if matches!(name, "yarn" | "yarnpkg") {
         return selected_yarn_command(&storage);
     }
+    if name == "pnpm" {
+        return selected_pnpm_command(&storage);
+    }
 
     // read_selected validates under a shared lock and drops it before returning.
     let version = storage.read_selected(Tool::Node)?.ok_or_else(|| {
         io::Error::other(
-            "no Node.js version selected; run `verslot install node@<version>` and `verslot use node@<version>`",
+            "No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.",
         )
     })?;
     let root = fs::canonicalize(storage.root())?;
@@ -100,10 +104,27 @@ pub(crate) fn bundled_node_script(installation: &Path, name: &str) -> std::path:
         .join(format!("{name}-cli.js"))
 }
 
+fn selected_pnpm_command(storage: &Storage) -> io::Result<Command> {
+    let version = storage.read_selected(Tool::Pnpm)?.ok_or_else(|| {
+        io::Error::other(
+            "No pnpm version selected.\nRun `verslot use pnpm@<version>` to select an installed version.",
+        )
+    })?;
+    let root = fs::canonicalize(storage.root())?;
+    let installation = fs::canonicalize(storage.installation_path(&Target {
+        tool: Tool::Pnpm,
+        version,
+    })?)?;
+    real_directory(&root, &installation)?;
+    let executable = installation.join(executable_name("pnpm"));
+    regular_file(&root, &executable)?;
+    Ok(Command::new(executable))
+}
+
 fn selected_yarn_command(storage: &Storage) -> io::Result<Command> {
     let version = storage.read_selected(Tool::Yarn)?.ok_or_else(|| {
         io::Error::other(
-            "no Yarn version selected; run `verslot install yarn@<version>` and `verslot use yarn@<version>`",
+            "No Yarn version selected.\nRun `verslot use yarn@<version>` to select an installed version.",
         )
     })?;
     let root = fs::canonicalize(storage.root())?;

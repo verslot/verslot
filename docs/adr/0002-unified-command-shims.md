@@ -8,14 +8,20 @@ or installing on demand. This adds launch-time dispatch in exchange for a stable
 entry point across tools; legacy PATH compatibility is not a requirement during
 early development.
 
-Create and refresh entry points explicitly with repeatable `verslot setup`.
-Include `verslot` and the commands for every tool with at least one complete
-local installation, with or without a global selection. Use the same inventory
-validation as `verslot list` and preserve the published shims when inventory
-validation fails. Rerun setup after a tool's first installation or last-version
-uninstall to synchronize its entries. This keeps commands for uninstalled tools
-out of the shared directory and separates executable replacement from version
-management. Once a shim is removed, the shell follows ordinary PATH lookup.
+Installation automatically adds the installed tool's command shims and the
+Verslot entry point under the existing mutation lock, with or without a global
+selection. Preserve other published commands without inspecting unrelated tool
+installations, and leave a complete shim generation unchanged when the tool's
+entries already exist. This removes the manual setup step after first installing
+a tool. If shim publication fails, retain the complete installation and allow
+repeating `install` to retry without downloading it again.
+
+Keep repeatable `verslot setup` for explicit executable refresh and recovery.
+It includes `verslot` and the commands for every tool with at least one complete
+local installation, using the same inventory validation as `verslot list` and
+preserving published shims when inventory validation fails. Rerun setup after a
+tool's last-version uninstall to remove its entries. Once a shim is removed, the
+shell follows ordinary PATH lookup.
 See [Issue #42](https://github.com/verslot/verslot/issues/42).
 
 Resolve selections under a short-lived storage lock and release it before

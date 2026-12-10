@@ -6,6 +6,125 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 struct Fixture(PathBuf);
 
+fn assert_shim_commands(root: &Path, commands: &[&str]) {
+    let directory = root.join("shims");
+    crate::setup::validate_owned_directory(root, &directory, false).unwrap();
+    let mut actual: Vec<_> = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    let mut expected: Vec<std::ffi::OsString> = commands
+        .iter()
+        .map(|name| crate::shim::executable_name(name).into())
+        .collect();
+    expected.push(".verslot-shims".into());
+    actual.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn pnpm_install_resolves_requests_and_preserves_other_installations() {
+    use sha2::{Digest, Sha256};
+    for (request, expected) in [
+        ("pnpm@10", "10.26.1"),
+        ("pnpm@11.28", "11.28.13"),
+        ("pnpm@12.2", "12.2.9"),
+        ("pnpm@12.2.9", "12.2.9"),
+    ] {
+        let fixture = Fixture::new();
+        let target: Target = format!("pnpm@{expected}").parse().unwrap();
+        let bytes = crate::pnpm::tests::archive_fixture(target.version);
+        let other = fixture.0.join("installs/node/12.2.9");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("keep"), b"other tool").unwrap();
+        let result = install_requested_with_progress(
+            &fixture.0,
+            &request.parse().unwrap(),
+            &mut Progress::Silent,
+            || {
+                assert_ne!(request, "pnpm@12.2.9", "exact requests bypass the catalog");
+                Ok(["10.26.1", "11.28.13", "12.2.8", "12.2.9", "12.20.0"]
+                    .map(|version| format!("pnpm@{version}").parse::<Target>().unwrap().version)
+                    .to_vec())
+            },
+            |version, archive, _| {
+                assert_eq!(version, target.version);
+                fs::write(archive, &bytes).unwrap();
+                Ok(Sha256::digest(&bytes)
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect())
+            },
+            remove_operation,
+        )
+        .unwrap();
+        assert_eq!(result, format!("installed {target}"));
+        validate_installation(&fixture.0, &target).unwrap();
+        assert_shim_commands(&fixture.0, &["verslot", "pnpm"]);
+        assert_eq!(fs::read(other.join("keep")).unwrap(), b"other tool");
+        assert!(!fixture.0.join("current").exists());
+        assert_eq!(
+            install_with_progress(
+                &fixture.0,
+                &target,
+                &mut Progress::Silent,
+                |_, _, _| panic!("complete pnpm must not download again"),
+                remove_operation
+            )
+            .unwrap(),
+            format!("already installed {target}")
+        );
+    }
+}
+
+#[test]
+fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading() {
+    for failure in ["asset", "checksum", "payload"] {
+        let fixture = Fixture::new();
+        let installed: Target = "pnpm@12.26.0".parse().unwrap();
+        install_with_progress(
+            &fixture.0,
+            &installed,
+            &mut Progress::Silent,
+            |version, archive, _| {
+                fs::write(archive, crate::pnpm::tests::archive_fixture(version)).unwrap();
+                Ok("a".repeat(64))
+            },
+            remove_operation,
+        )
+        .unwrap();
+        let receipt = fixture.0.join("installs/pnpm/12.26.0/.verslot-install");
+        let saved = fs::read(&receipt).unwrap();
+        let target: Target = "pnpm@12.27.0".parse().unwrap();
+        assert!(
+            install_requested_with_progress(
+                &fixture.0,
+                &"pnpm@12".parse().unwrap(),
+                &mut Progress::Silent,
+                || Ok(vec![installed.version, target.version]),
+                |version, archive, _| {
+                    assert_eq!(version, target.version, "do not downgrade a catalog match");
+                    if failure == "asset" {
+                        return Err("no official standalone artifact for this platform".to_owned());
+                    }
+                    if failure == "checksum" {
+                        return Err("SHA-256 mismatch".to_owned());
+                    }
+                    fs::write(archive, b"invalid archive").unwrap();
+                    Ok("a".repeat(64))
+                },
+                remove_operation
+            )
+            .is_err()
+        );
+        assert_eq!(fs::read(&receipt).unwrap(), saved);
+        validate_installation(&fixture.0, &installed).unwrap();
+        assert!(!fixture.0.join("installs/pnpm/12.27.0").exists());
+        assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 0);
+    }
+}
+
 #[test]
 fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
     use sha2::{Digest, Sha512};
@@ -36,6 +155,7 @@ fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
         .unwrap();
         assert_eq!(result, format!("installed {target}"));
         validate_installation(&fixture.0, &target).unwrap();
+        assert_shim_commands(&fixture.0, &["verslot", "yarn", "yarnpkg"]);
         assert!(!fixture.0.join("installs/node").exists());
         assert!(!fixture.0.join("current").exists());
         assert_eq!(
@@ -109,11 +229,9 @@ fn partial_install_resolves_numeric_components_and_installs_the_latest_eligible_
         );
         assert!(!fixture.0.join("current").exists());
         let output = String::from_utf8(output).unwrap();
-        assert!(output.starts_with(&format!(
-            "   Resolving {input}\n   Fetching checksums {target}\n"
-        )));
+        assert!(output.starts_with(&format!("   Preparing {input}\n   Preparing {target}\n")));
         assert!(output.contains(&format!("   Downloading {target}\n")));
-        assert!(output.ends_with(&format!("   Verifying {target}\n   Installing {target}\n")));
+        assert!(output.ends_with(&format!("   Installing {target}\n")));
     }
 }
 
@@ -137,7 +255,13 @@ fn exact_install_skips_version_discovery_and_preserves_silent_duplicates() {
     .unwrap();
     assert_eq!(result, "installed node@22.0.0");
     validate_installation(&fixture.0, &target).unwrap();
-    assert!(!String::from_utf8(output).unwrap().contains("Resolving"));
+    assert_eq!(
+        String::from_utf8(output)
+            .unwrap()
+            .matches("Preparing")
+            .count(),
+        1
+    );
     let receipt = fs::read(fixture.destination().join(".verslot-install")).unwrap();
     let mut output = Vec::new();
     let duplicate = install_requested_with_progress(
@@ -164,16 +288,15 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
     fs::create_dir_all(fixture.0.join("installs/node")).unwrap();
     complete_staging(&fixture.0.join("installs/node/18.1.9"), &old);
     let files = NodePlatform::current().unwrap().index_file;
-    let responses = ["18.1.10", "18.1.10", "18.1.11"].map(|version| {
-        crate::download::tests::response(
-            format!("version\tfiles\tlts\nv18.1.9\t{files}\t-\nv{version}\t{files}\t-\n")
-                .as_bytes(),
-        )
-    });
-    let (url, server) = crate::download::tests::serve(responses.into());
     for (version, install_new) in [("18.1.10", true), ("18.1.10", false), ("18.1.11", true)] {
         let target = format!("node@{version}").parse::<Target>().unwrap();
         let bytes = archive_fixture(&target);
+        let response = crate::download::tests::response(
+            format!("version\tfiles\tlts\nv18.1.9\t{files}\t-\nv{version}\t{files}\t-\n")
+                .as_bytes(),
+        );
+        // Each server only waits for this lookup, even if installation takes longer.
+        let (url, server) = crate::download::tests::serve(vec![response]);
         let mut output = Vec::new();
         let result = install_requested_with_progress(
             &fixture.0,
@@ -187,6 +310,7 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
             remove_operation,
         )
         .unwrap();
+        server.join().unwrap();
         assert_eq!(
             result,
             format!(
@@ -200,10 +324,9 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
         );
         validate_installation(&fixture.0, &target).unwrap();
         if !install_new {
-            assert_eq!(output, b"   Resolving node@18.1\n");
+            assert_eq!(output, b"   Preparing node@18.1\n");
         }
     }
-    server.join().unwrap();
     validate_installation(&fixture.0, &old).unwrap();
     assert_eq!(
         fs::read_dir(fixture.0.join("installs/node"))
@@ -250,7 +373,7 @@ fn failed_partial_install_resolution_preserves_selection_without_local_fallback(
         ).unwrap_err();
         server.join().unwrap();
         assert!(error.contains(reason), "{error}");
-        assert_eq!(output, b"   Resolving node@18.1\n");
+        assert_eq!(output, b"   Preparing node@18.1\n");
         assert_eq!(storage.read_selected(Tool::Node).unwrap(), Some(old.version));
         assert_eq!(fs::read(destination.join(".verslot-install")).unwrap(), receipt);
         assert_eq!(fs::read_dir(storage.root().join("installs/node")).unwrap().count(), 1);
@@ -360,15 +483,15 @@ fn progress_install_extracts_real_archive_and_preserves_final_result() {
     let output = String::from_utf8(output).unwrap();
     assert!(
         output.starts_with(&format!(
-            "   Fetching checksums node@22.0.0\n   Downloading node@22.0.0\n   Downloaded 0/{} bytes (0%)\n",
-            bytes.len()
+            "   Preparing node@22.0.0\n   Downloading node@22.0.0\n   Downloaded 0 B/{} (0%)\n",
+            indicatif::DecimalBytes(bytes.len() as u64)
         )),
         "{output}"
     );
     assert!(
         output.contains(&format!(
-            "   Downloaded {0}/{0} bytes (100%)\n   Verifying node@22.0.0\n   Installing node@22.0.0\n",
-            bytes.len()
+            "   Downloaded {0}/{0} (100%)\n   Downloaded node@22.0.0 {0}\n   Installing node@22.0.0\n",
+            indicatif::DecimalBytes(bytes.len() as u64)
         )),
         "{output}"
     );
@@ -416,14 +539,11 @@ fn progress_install_finishes_reporting_even_when_cleanup_fails() {
     assert!(error.contains("installation succeeded but cleanup failed"));
     validate_installation(&fixture.0, &target).unwrap();
     let output = String::from_utf8(output).unwrap();
-    assert!(
-        output.ends_with("   Verifying node@22.0.0\n   Installing node@22.0.0\n"),
-        "{output}"
-    );
+    assert!(output.ends_with("   Installing node@22.0.0\n"), "{output}");
     assert!(
         output.contains(&format!(
-            "   Downloaded {0}/{0} bytes (100%)\n",
-            bytes.len()
+            "   Downloaded {0}/{0} (100%)\n",
+            indicatif::DecimalBytes(bytes.len() as u64)
         )),
         "{output}"
     );
@@ -461,7 +581,7 @@ fn progress_install_preserves_download_and_extraction_failures() {
             assert_eq!(error, "injected download failure");
             assert!(output.is_empty());
         } else {
-            assert_eq!(output, b"   Fetching checksums node@22.0.0\n   Downloading node@22.0.0\n   Downloaded 0/15 bytes (0%)\n   Downloaded 15/15 bytes (100%)\n   Downloaded 15/15 bytes (100%)\n   Verifying node@22.0.0\n   Installing node@22.0.0\n");
+            assert_eq!(output, b"   Preparing node@22.0.0\n   Downloading node@22.0.0\n   Downloaded 0 B/15 B (0%)\n   Downloaded 15 B/15 B (100%)\n   Downloaded 15 B/15 B (100%)\n   Downloaded node@22.0.0 15 B\n   Installing node@22.0.0\n");
         }
         assert!(!fixture.destination().exists());
         assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 0);
@@ -585,6 +705,7 @@ fn commits_complete_installation_and_duplicate_skips_preparation() {
     fs::write(orphan.join("sentinel"), b"preserved").unwrap();
     assert_eq!(fixture.install().unwrap(), "installed node@22.0.0");
     validate_installation(&fixture.0, &fixture.target()).unwrap();
+    assert_shim_commands(&fixture.0, &["verslot", "node", "npm", "npx"]);
     assert_eq!(
         install_at(
             &fixture.0,
@@ -598,6 +719,33 @@ fn commits_complete_installation_and_duplicate_skips_preparation() {
     assert_eq!(fs::read(orphan.join("sentinel")).unwrap(), b"preserved");
     assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 1);
     assert!(!fixture.0.join("current").exists());
+}
+
+#[test]
+fn shim_setup_failure_preserves_the_installation_and_duplicate_install_retries_setup() {
+    let fixture = Fixture::new();
+    let shims = fixture.0.join("shims");
+    fs::create_dir(&shims).unwrap();
+    fs::write(shims.join("notes"), b"user file").unwrap();
+
+    let error = fixture.install().unwrap_err();
+    assert!(error.contains("node@22.0.0 is installed but command shim setup failed"));
+    validate_installation(&fixture.0, &fixture.target()).unwrap();
+    assert_eq!(fs::read(shims.join("notes")).unwrap(), b"user file");
+    assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 0);
+
+    fs::rename(&shims, fixture.0.join("preserved-shims")).unwrap();
+    assert_eq!(
+        install_at(
+            &fixture.0,
+            &fixture.target(),
+            |_, _, _| panic!("retry must reuse the complete installation"),
+            |_, _| panic!("retry must not allocate an installation operation"),
+        )
+        .unwrap(),
+        "already installed node@22.0.0"
+    );
+    assert_shim_commands(&fixture.0, &["verslot", "node", "npm", "npx"]);
 }
 
 #[test]
@@ -653,6 +801,7 @@ fn preparation_and_validation_failures_clean_only_the_operation() {
             failure
         }));
         assert!(!fixture.destination().exists());
+        assert!(!fixture.0.join("shims").exists());
         assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 0);
     }
 }
@@ -852,6 +1001,8 @@ fn switch_residue_blocks_install_before_download_or_directory_creation() {
         ".node-previous",
         ".yarn-next",
         ".yarn-previous",
+        ".pnpm-next",
+        ".pnpm-previous",
     ] {
         let fixture = Fixture::new();
         fs::create_dir(fixture.0.join("current")).unwrap();

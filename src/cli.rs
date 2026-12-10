@@ -77,7 +77,7 @@ pub(crate) enum Command {
     },
     #[command(name = "__self-update", hide = true)]
     SelfUpdateComplete { operation: std::path::PathBuf },
-    /// Diagnose local version selections and PATH entries.
+    /// Diagnose configuration and selected tool availability.
     Doctor {
         /// Include storage paths, selections and PATH matches.
         #[arg(long)]
@@ -110,9 +110,10 @@ pub(crate) enum Command {
     /// List installed tool versions.
     #[command(visible_alias = "ls")]
     List,
-    /// List remotely available tool versions.
+    /// List remote tool versions.
     #[command(visible_alias = "ls-remote")]
     ListRemote {
+        /// Tool, numeric prefix, node@lts, or pnpm@latest.
         #[arg(value_name = "QUERY")]
         query: RemoteQuery,
     },

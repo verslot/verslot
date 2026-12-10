@@ -78,7 +78,7 @@ All Git commit messages must follow Conventional Commits:
 
 The scope is optional.
 
-Allowed types:
+Use the types allowed by the [commitlint preset](.github/commitlint.config.json).
 
 - feat: new feature
 - fix: bug fix
@@ -86,6 +86,7 @@ Allowed types:
 - perf: performance improvement
 - test: tests
 - docs: documentation
+- style: formatting changes without behavior change
 - build: build system or dependency changes
 - ci: CI/CD changes
 - chore: maintenance
@@ -107,7 +108,7 @@ Preferred scopes for this project:
 
 Rules:
 
-- Use lowercase type and scope.
+- Use a lowercase type. Scope casing is flexible.
 - Use imperative mood for the description.
 - Keep the subject concise and do not end it with a period.
 - Prefer a project-domain scope instead of a filename.
@@ -129,8 +130,8 @@ Examples:
 ## Changelog
 
 Record user-visible changes in Conventional Commits. Leave `CHANGELOG.md` to
-versioned release entries and omit an `Unreleased` section. Generate each new
-version section with release-plz when preparing a release as described in
+versioned release entries and omit an `Unreleased` section. Add each new
+version section when preparing a release as described in
 [CONTRIBUTING.md](CONTRIBUTING.md#release-procedure).
 
 ## Agent skills

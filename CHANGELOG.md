@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.9.0 — 2026-12-10
+
+### Features
+
+- **cli** automate shim setup and improve command feedback
+- **cli** add pnpm version management
+- **cli** add self update command
+
 ## v0.8.0 — 2026-11-10
 
 - Build verified precompiled archives for Windows x86-64, macOS Apple Silicon

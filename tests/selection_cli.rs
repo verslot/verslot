@@ -159,7 +159,7 @@ fn missing_selection_is_read_only_and_use_does_not_install() {
         .code(1)
         .stdout("")
         .stderr(
-            "✘  error: node@22.0.0 is not installed\n   \n   Run `verslot install node@22.0.0` first.\n",
+            "✘  error: node@22.0.0 is not installed\n   Run `verslot install node@22.0.0` first.\n",
         );
     assert!(!fixture.root.exists());
     fixture.seed("22.0.0");
@@ -445,7 +445,7 @@ fn missing_or_incomplete_target_preserves_selection_and_invalid_current_takes_pr
         .code(1)
         .stdout("")
         .stderr(
-            "✘  error: node@24.0.0 is not installed\n   \n   Run `verslot install node@24.0.0` first.\n",
+            "✘  error: node@24.0.0 is not installed\n   Run `verslot install node@24.0.0` first.\n",
         );
     fixture.seed("24.0.0");
     let receipt = fixture.root.join("installs/node/24.0.0/.verslot-install");

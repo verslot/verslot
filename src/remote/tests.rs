@@ -6,6 +6,40 @@ use crate::download::tests::{local_agent, response, serve};
 use super::*;
 
 #[test]
+fn pnpm_remote_queries_accept_latest_and_existing_numeric_text_prefix_rules() {
+    use clap::Parser;
+    for command in ["list-remote", "ls-remote"] {
+        for input in [
+            "pnpm",
+            "pnpm@10",
+            "pnpm@12.2",
+            "pnpm@12.26.0",
+            "pnpm@latest",
+        ] {
+            let cli = crate::cli::Cli::try_parse_from(["verslot", command, input]).unwrap();
+            let crate::cli::Command::ListRemote { query } = cli.command else {
+                panic!("expected remote query");
+            };
+            assert_eq!(query.to_string(), input);
+            assert_eq!(
+                matches!(query, RemoteQuery::PnpmLatest),
+                input == "pnpm@latest"
+            );
+        }
+    }
+    for input in [
+        "pnpm@lts",
+        "pnpm@Latest",
+        "pnpm@latest-12",
+        "pnpm@012",
+        "pnpm@12.",
+        "pnpm@12.0.0-beta",
+    ] {
+        assert!(input.parse::<RemoteQuery>().is_err(), "{input}");
+    }
+}
+
+#[test]
 fn yarn_remote_queries_accept_numeric_prefixes_and_reject_node_only_lts() {
     for input in ["yarn", "yarn@1", "yarn@4.9", "yarn@4.9.2"] {
         assert_eq!(input.parse::<RemoteQuery>().unwrap().to_string(), input);

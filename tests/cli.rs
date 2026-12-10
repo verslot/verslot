@@ -55,11 +55,9 @@ fn remote_list_help_exposes_required_query_and_alias() {
     assert!(primary.status.success());
     assert_eq!(primary.stdout, alias.stdout);
     assert_eq!(primary.stderr, alias.stderr);
-    assert!(
-        String::from_utf8(primary.stdout)
-            .unwrap()
-            .contains("<QUERY>")
-    );
+    let help = String::from_utf8(primary.stdout).unwrap();
+    assert!(help.contains("<QUERY>"));
+    assert!(help.contains("pnpm@latest"));
 }
 
 #[test]
@@ -80,7 +78,8 @@ fn remote_list_rejects_invalid_queries_before_execution() {
             "node@１８",
             "node@18.",
             "node@lts.18",
-            "node@latest",
+            "pnpm@latest-12",
+            "pnpm@Latest",
             "node@../18",
             "node@18 ",
         ] {
@@ -93,8 +92,65 @@ fn remote_list_rejects_invalid_queries_before_execution() {
                 .stdout("")
                 .stderr(predicate::str::contains("✘  error:"))
                 .stderr(predicate::str::contains(
-                    "invalid remote query: expected <tool>, <tool>@<numeric-prefix>, or node@lts",
+                    "expected a tool name or numeric version prefix, such as yarn or yarn@4",
                 ));
+        }
+    }
+}
+
+#[test]
+fn invalid_versions_use_concise_reasons_without_numeric_storage_details() {
+    for command in ["install", "use", "uninstall"] {
+        for (target, reason) in [
+            ("node@２２.0.0", "use digits 0-9"),
+            ("node@4294967296.0.0", "number is too large"),
+            ("python@22.0.0", "choose node, yarn, or pnpm"),
+        ] {
+            verslot_command()
+                .args([command, target])
+                .env("NO_COLOR", "1")
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(predicate::str::contains(reason))
+                .stderr(predicate::str::contains("ASCII").not())
+                .stderr(predicate::str::contains("0..=4294967295").not());
+        }
+    }
+}
+
+#[test]
+fn remote_list_explains_unsupported_tags_and_suggests_a_valid_query() {
+    for command in ["list-remote", "ls-remote"] {
+        for (query, reason, tool) in [
+            ("yarn@lts", "`lts` is only supported for Node.js.", "yarn"),
+            ("pnpm@lts", "`lts` is only supported for Node.js.", "pnpm"),
+            (
+                "node@latest",
+                "`latest` is only supported for pnpm.",
+                "node",
+            ),
+            (
+                "yarn@latest",
+                "`latest` is only supported for pnpm.",
+                "yarn",
+            ),
+        ] {
+            verslot_command()
+                .args([command, query])
+                .env("NO_COLOR", "1")
+                .timeout(std::time::Duration::from_secs(3))
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(predicate::str::contains(format!(
+                    "{reason}\n   Run `verslot list-remote {tool}` to list available versions."
+                )))
+                .stderr(predicate::str::contains(
+                    "For more information, try 'verslot list-remote --help'.",
+                ))
+                .stderr(predicate::str::contains("ASCII").not())
+                .stderr(predicate::str::contains("4294967295").not());
         }
     }
 }
@@ -273,7 +329,7 @@ fn use_reports_storage_errors() {
 
 #[test]
 fn unuse_accepts_bare_tools_and_reports_storage_errors() {
-    for tool in ["node", "yarn"] {
+    for tool in ["node", "pnpm", "yarn"] {
         verslot_command()
             .args(["unuse", tool])
             .env_remove("HOME")
@@ -281,7 +337,7 @@ fn unuse_accepts_bare_tools_and_reports_storage_errors() {
             .assert()
             .code(1)
             .stdout("")
-            .stderr(predicate::str::contains(format!("unuse {tool}")))
+            .stderr(predicate::str::contains(format!("unselect {tool}")))
             .stderr(predicate::str::contains("is missing"));
     }
 }
@@ -303,7 +359,7 @@ fn unuse_explains_that_version_suffixes_are_not_accepted() {
 }
 
 #[test]
-fn unsupported_tool_diagnostics_do_not_enumerate_supported_tools() {
+fn unsupported_tool_diagnostics_list_supported_tools() {
     for (command, input) in [
         ("unuse", "python"),
         ("use", "python@16"),
@@ -317,7 +373,9 @@ fn unsupported_tool_diagnostics_do_not_enumerate_supported_tools() {
             .assert()
             .code(2)
             .stdout("")
-            .stderr(predicate::str::contains(": unsupported tool\n"));
+            .stderr(predicate::str::contains(
+                ": unsupported tool; choose node, yarn, or pnpm\n",
+            ));
     }
 }
 
@@ -850,7 +908,24 @@ fn install_and_list_preserve_invalid_entries_and_current_state() {
         .stdout("   Already installed node@22.0.0\n")
         .stderr("");
     assert_eq!(fs::read(&current).unwrap(), b"invalid current state");
-    assert!(!root.join("tmp").exists());
+    assert_eq!(fs::read_dir(root.join("tmp")).unwrap().count(), 0);
+    for name in ["verslot", "node", "npm", "npx"] {
+        let name = if cfg!(windows) {
+            format!("{name}.exe")
+        } else {
+            name.to_owned()
+        };
+        assert!(root.join("shims").join(name).is_file());
+    }
+    Command::new(root.join("shims").join(if cfg!(windows) {
+        "verslot.exe"
+    } else {
+        "verslot"
+    }))
+    .arg("--version")
+    .assert()
+    .success()
+    .stdout(format!("   verslot {}\n", env!("CARGO_PKG_VERSION")));
     let lock = std::fs::OpenOptions::new()
         .read(true)
         .write(true)

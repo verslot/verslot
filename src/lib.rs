@@ -10,6 +10,7 @@ mod inventory;
 mod logger;
 mod mutation;
 mod output;
+mod pnpm;
 mod progress;
 mod remote;
 mod self_update;
@@ -38,7 +39,7 @@ pub fn run() -> Result<(), String> {
             let outcome = setup::setup().map_err(|error| format!("setup: {error}"))?;
             let directory = output::format_path_for_display(&outcome.directory);
             output::print_result(&format!(
-                "configured shims at {directory} (put it first on PATH)"
+                "configured shims at {directory}\nPut this directory first on PATH, then open a new terminal."
             ));
             if let Some(warning) = outcome.cleanup_warning {
                 logger::print_stderr(logger::Symbol::None, &format!("warning: {warning}\n"));

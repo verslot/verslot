@@ -133,9 +133,9 @@ impl Storage {
     }
 
     /// Retains each tool's result from the same read lock for diagnostics.
-    pub(crate) fn inspect_selections(&self) -> io::Result<[io::Result<Option<Version>>; 2]> {
+    pub(crate) fn inspect_selections(&self) -> io::Result<[io::Result<Option<Version>>; 3]> {
         let Some((root, lock)) = self.open_selection_read()? else {
-            return Ok([Ok(None), Ok(None)]);
+            return Ok([Ok(None), Ok(None), Ok(None)]);
         };
         Ok(Tool::ALL.map(|tool| self.read_locked_selection(&root, lock.as_ref(), tool)))
     }

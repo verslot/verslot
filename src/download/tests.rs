@@ -13,6 +13,29 @@ const ABC_DIGEST: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff
 const FILENAME: &str = "node-v22.0.0-win-x64.zip";
 
 #[test]
+fn pnpm_release_redirects_are_limited_to_official_https_hosts() {
+    for url in [
+        "https://api.github.com/repos/pnpm/pnpm/releases",
+        "https://github.com/pnpm/pnpm/releases/download/v12.26.0/pnpm.zip",
+        "https://release-assets.githubusercontent.com/file?signature=value",
+        "https://objects.githubusercontent.com/file",
+    ] {
+        assert!(github_url_allowed(url), "{url}");
+    }
+    for url in [
+        "http://github.com/pnpm/pnpm",
+        "https://github.com.evil.test/file",
+        "https://github.com@evil.test/file",
+        "https://evil.test@github.com/file",
+        "https://github.com:443/file",
+        "file:///pnpm",
+        "/relative/path",
+    ] {
+        assert!(!github_url_allowed(url), "{url}");
+    }
+}
+
+#[test]
 fn known_length_download_reports_total_and_percentage() {
     let checksums = format!("{ABC_DIGEST} {FILENAME}\n");
     let (url, task) = serve(vec![response(checksums.as_bytes()), response(b"abc")]);
@@ -27,12 +50,9 @@ fn known_length_download_reports_total_and_percentage() {
     task.join().unwrap();
     assert_eq!(result.unwrap(), ABC_DIGEST);
     let output = String::from_utf8(output).unwrap();
+    assert!(output.contains("   Downloaded 0 B/3 B (0%)\n"), "{output}");
     assert!(
-        output.contains("   Downloaded 0/3 bytes (0%)\n"),
-        "{output}"
-    );
-    assert!(
-        output.contains("   Downloaded 3/3 bytes (100%)\n   Verifying\n"),
+        output.contains("   Downloaded 3 B/3 B (100%)\n"),
         "{output}"
     );
     assert!(
@@ -107,7 +127,7 @@ fn unknown_or_encoded_http_responses_keep_byte_only_output() {
         task.join().unwrap();
         assert_eq!(result.unwrap(), ABC_DIGEST);
         let output = String::from_utf8(output).unwrap();
-        assert!(output.contains("   Downloaded 3 bytes\n   Verifying"), "{output}");
+        assert!(output.contains("   Downloaded 3 B\n"), "{output}");
         assert!(!output.contains('%'), "{output}");
     }
 }
@@ -129,9 +149,9 @@ fn download_progress_is_visible_before_eof() {
                 output: Arc::clone(&output),
                 progress_sent: Some(progress_sent),
                 expected: if known_total {
-                    b"   Downloaded 2/3 bytes (66%)\n"
+                    b"   Downloaded 2 B/3 B (66%)\n"
                 } else {
-                    b"   Downloaded 2 bytes\n"
+                    b"   Downloaded 2 B\n"
                 },
             }),
         );
@@ -143,18 +163,15 @@ fn download_progress_is_visible_before_eof() {
         assert_eq!(result.unwrap(), ABC_DIGEST);
         let output = String::from_utf8(output.lock().unwrap().clone()).unwrap();
         if known_total {
+            assert!(output.contains("   Downloaded 2 B/3 B (66%)\n"), "{output}");
             assert!(
-                output.contains("   Downloaded 2/3 bytes (66%)\n"),
-                "{output}"
-            );
-            assert!(
-                output.contains("   Downloaded 3/3 bytes (100%)\n"),
+                output.contains("   Downloaded 3 B/3 B (100%)\n"),
                 "{output}"
             );
         } else {
-            assert!(output.contains("   Downloaded 2 bytes\n"), "{output}");
+            assert!(output.contains("   Downloaded 2 B\n"), "{output}");
             assert!(
-                output.contains("   Downloaded 3 bytes\n") && !output.contains('%'),
+                output.contains("   Downloaded 3 B\n") && !output.contains('%'),
                 "{output}"
             );
         }
@@ -298,7 +315,7 @@ fn download_failure_does_not_report_later_stages() {
         (
             vec![response(b"invalid")],
             "missing entry",
-            "   Fetching checksums\n",
+            "   Preparing\n",
         ),
         (
             vec![
@@ -306,7 +323,7 @@ fn download_failure_does_not_report_later_stages() {
                 b"HTTP/1.1 500 Error\r\nContent-Length: 0\r\n\r\n".to_vec(),
             ],
             "received 500",
-            "   Fetching checksums\n   Downloading\n",
+            "   Preparing\n   Downloading\n",
         ),
         (
             vec![
@@ -314,7 +331,7 @@ fn download_failure_does_not_report_later_stages() {
                 response(b"bad"),
             ],
             "SHA-256 mismatch",
-            "   Fetching checksums\n   Downloading\n   Downloaded 0/3 bytes (0%)\n   Downloaded 3/3 bytes (100%)\n   Downloaded 3/3 bytes (100%)\n   Verifying\n",
+            "   Preparing\n   Downloading\n   Downloaded 0 B/3 B (0%)\n   Downloaded 3 B/3 B (100%)\n   Downloaded 3 B/3 B (100%)\n",
         ),
     ] {
         let (url, task) = serve(responses);
@@ -342,9 +359,9 @@ fn download_reports_stages_in_order_without_changing_the_digest() {
         vec![response(checksums.as_bytes()), response(b"abc")],
         move |request| {
             let expected = if request == 0 {
-                "   Fetching checksums\n"
+                "   Preparing\n"
             } else {
-                "   Fetching checksums\n   Downloading\n"
+                "   Preparing\n   Downloading\n"
             };
             assert_eq!(
                 *observed.lock().unwrap(),
@@ -367,7 +384,7 @@ fn download_reports_stages_in_order_without_changing_the_digest() {
     assert_eq!(digest, ABC_DIGEST);
     assert_eq!(
         *output.lock().unwrap(),
-        b"   Fetching checksums\n   Downloading\n   Downloaded 0/3 bytes (0%)\n   Downloaded 3/3 bytes (100%)\n   Downloaded 3/3 bytes (100%)\n   Verifying\n"
+        b"   Preparing\n   Downloading\n   Downloaded 0 B/3 B (0%)\n   Downloaded 3 B/3 B (100%)\n   Downloaded 3 B/3 B (100%)\n"
     );
 }
 
@@ -521,11 +538,11 @@ fn write_and_flush_failures_do_not_return_a_verified_digest() {
 #[test]
 fn failed_archive_copy_never_reports_unwritten_bytes_or_a_final_snapshot() {
     for (fail_flush, expected_error, expected_output) in [
-        (false, "write download", "   Downloaded 0 bytes\n"),
+        (false, "write download", "   Downloaded 0 B\n"),
         (
             true,
             "flush download",
-            "   Downloaded 0 bytes\n   Downloaded 3 bytes\n",
+            "   Downloaded 0 B\n   Downloaded 3 B\n",
         ),
     ] {
         let mut output = Vec::new();
@@ -557,7 +574,7 @@ fn read_limit_and_deadline_errors_stop_byte_reporting() {
         error.contains("read response") && error.contains("injected read failure"),
         "{error}"
     );
-    assert_eq!(output, b"   Downloaded 0 bytes\n   Downloaded 2 bytes\n");
+    assert_eq!(output, b"   Downloaded 0 B\n   Downloaded 2 B\n");
 
     for until in [deadline(), Instant::now()] {
         let mut output = Vec::new();
@@ -575,12 +592,12 @@ fn read_limit_and_deadline_errors_stop_byte_reporting() {
             "{error}"
         );
         assert!(archive.is_empty());
-        assert_eq!(output, b"   Downloaded 0 bytes\n");
+        assert_eq!(output, b"   Downloaded 0 B\n");
     }
 }
 
 #[test]
-fn truncated_archive_stops_before_final_bytes_or_verification() {
+fn truncated_archive_stops_before_final_progress() {
     let checksums = format!("{ABC_DIGEST} {FILENAME}\n");
     let (url, task) = serve(vec![
         response(checksums.as_bytes()),
@@ -598,12 +615,11 @@ fn truncated_archive_stops_before_final_bytes_or_verification() {
     task.join().unwrap();
     assert!(error.contains("read response"), "{error}");
     let output = String::from_utf8(output).unwrap();
-    assert!(!output.contains("Verifying"), "{output}");
     assert!(
-        output.matches("   Downloaded 3 bytes\n").count() <= 1,
+        output.matches("   Downloaded 3 B\n").count() <= 1,
         "{output}"
     );
-    assert!(!output.contains("Downloaded 4 bytes"), "{output}");
+    assert!(!output.contains("Downloaded 4 B"), "{output}");
 }
 
 #[test]

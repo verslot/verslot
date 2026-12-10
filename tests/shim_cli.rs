@@ -17,6 +17,9 @@ mod doctor;
 #[path = "shim_cli/self_update.rs"]
 mod self_update;
 
+#[path = "shim_cli/pnpm.rs"]
+mod pnpm;
+
 struct Fixture {
     directory: PathBuf,
     root: PathBuf,
@@ -152,8 +155,46 @@ impl Fixture {
         installation
     }
 
+    fn seed_pnpm(&self, version: &str) -> PathBuf {
+        let installation = self.root.join("installs/pnpm").join(version);
+        fs::create_dir_all(&installation).unwrap();
+        write_node_fixture(&installation.join(executable_name("pnpm")));
+        let arch = if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x64"
+        };
+        let standalone = version.starts_with("10.");
+        let (platform, extension) = if cfg!(windows) {
+            if standalone {
+                ("win", ".exe")
+            } else {
+                ("win32", ".zip")
+            }
+        } else if cfg!(target_os = "macos") {
+            if standalone {
+                ("macos", "")
+            } else {
+                ("darwin", ".tar.gz")
+            }
+        } else if standalone {
+            ("linux", "")
+        } else {
+            ("linux", ".tar.gz")
+        };
+        fs::write(
+            installation.join(".verslot-install"),
+            format!(
+                "verslot-install-v3\npnpm@{version}\npnpm-{platform}-{arch}{extension}\n{}\n",
+                "a".repeat(64)
+            ),
+        )
+        .unwrap();
+        installation
+    }
+
     fn finish(self) {
-        for tool in ["node", "yarn"] {
+        for tool in ["node", "pnpm", "yarn"] {
             let current = self.root.join("current").join(tool);
             if fs::symlink_metadata(&current).is_ok() {
                 #[cfg(unix)]
@@ -506,7 +547,7 @@ fn one_path_exposes_manager_and_selected_node_without_cargo_path() {
 
 #[cfg(windows)]
 #[test]
-fn windows_setup_prints_one_line_with_a_normal_path() {
+fn windows_setup_prints_a_normal_path_and_instructions_on_separate_lines() {
     let fixture = Fixture::new();
     let directory = fixture.root.join("shims");
     let extended = directory.to_str().unwrap();
@@ -517,7 +558,7 @@ fn windows_setup_prints_one_line_with_a_normal_path() {
         .assert()
         .success()
         .stdout(format!(
-            "✔  Configured shims at {expected} (put it first on PATH)\n"
+            "✔  Configured shims at {expected}\n   Put this directory first on PATH, then open a new terminal.\n"
         ))
         .stderr("");
     fixture.finish();
@@ -547,7 +588,7 @@ fn shim_never_falls_back_when_selection_or_bundled_command_is_missing() {
         .assert()
         .code(1)
         .stdout("")
-        .stderr(predicates::str::contains("no Node.js version selected"));
+        .stderr(predicates::str::contains("No Node.js version selected."));
     fixture.select("22.0.0");
     fixture
         .shim("npx")
@@ -697,19 +738,47 @@ fn a_running_tool_does_not_block_switching_or_change_its_own_version() {
 }
 
 #[test]
+fn missing_selections_show_one_actionable_error_for_each_shim() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.seed_yarn("4.9.2");
+    fixture.seed_pnpm("12.26.0");
+    fixture.setup();
+    for (command, tool, name) in [
+        ("node", "node", "Node.js"),
+        ("npm", "node", "Node.js"),
+        ("npx", "node", "Node.js"),
+        ("yarn", "yarn", "Yarn"),
+        ("yarnpkg", "yarn", "Yarn"),
+        ("pnpm", "pnpm", "pnpm"),
+    ] {
+        fixture
+            .shim(command)
+            .arg("--version")
+            .assert()
+            .code(1)
+            .stdout("")
+            .stderr(format!(
+                "✘  error: No {name} version selected.\n   Run `verslot use {tool}@<version>` to select an installed version.\n"
+            ));
+    }
+    fixture.finish();
+}
+
+#[test]
 fn unuse_allows_uninstalling_the_only_selected_version_and_keeps_shims() {
     for (tool, version, commands, error) in [
         (
             "node",
             "22.0.0",
             &["node", "npm", "npx"][..],
-            "no Node.js version selected",
+            "No Node.js version selected.",
         ),
         (
             "yarn",
             "4.9.2",
             &["yarn", "yarnpkg"][..],
-            "no Yarn version selected",
+            "No Yarn version selected.",
         ),
     ] {
         let fixture = Fixture::new();

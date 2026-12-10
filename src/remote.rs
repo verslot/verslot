@@ -19,6 +19,7 @@ pub(crate) enum RemoteQuery {
     All(Tool),
     Prefix(Tool, String),
     Lts,
+    PnpmLatest,
 }
 
 impl FromStr for RemoteQuery {
@@ -28,15 +29,18 @@ impl FromStr for RemoteQuery {
         if input == "node@lts" {
             return Ok(Self::Lts);
         }
-        let invalid = || {
-            "invalid remote query: expected <tool>, <tool>@<numeric-prefix>, or node@lts; use one to three ASCII decimal components without leading zeros, each within 0..=4294967295".to_owned()
-        };
+        if input == "pnpm@latest" {
+            return Ok(Self::PnpmLatest);
+        }
+        let invalid =
+            || "expected a tool name or numeric version prefix, such as yarn or yarn@4".to_owned();
         let (tool, prefix) = input
             .split_once('@')
             .map_or((input, None), |(tool, prefix)| (tool, Some(prefix)));
         let tool = match tool {
             "node" => Tool::Node,
             "yarn" => Tool::Yarn,
+            "pnpm" => Tool::Pnpm,
             _ => return Err(invalid()),
         };
         let Some(prefix) = prefix else {
@@ -51,7 +55,14 @@ impl FromStr for RemoteQuery {
                     || part.parse::<u32>().is_err()
             })
         {
-            return Err(invalid());
+            let reason = match prefix {
+                "lts" => "`lts` is only supported for Node.js.",
+                "latest" => "`latest` is only supported for pnpm.",
+                _ => return Err(invalid()),
+            };
+            return Err(format!(
+                "{reason}\nRun `verslot list-remote {tool}` to list available versions."
+            ));
         }
         Ok(Self::Prefix(tool, prefix.to_owned()))
     }
@@ -63,18 +74,25 @@ impl fmt::Display for RemoteQuery {
             Self::All(tool) => write!(formatter, "{tool}"),
             Self::Prefix(tool, prefix) => write!(formatter, "{tool}@{prefix}"),
             Self::Lts => formatter.write_str("node@lts"),
+            Self::PnpmLatest => formatter.write_str("pnpm@latest"),
         }
     }
 }
 
 pub(crate) fn list(query: &RemoteQuery) -> Result<(), String> {
-    if matches!(
-        query,
-        RemoteQuery::All(Tool::Yarn) | RemoteQuery::Prefix(Tool::Yarn, _)
-    ) {
+    let tool = match query {
+        RemoteQuery::All(tool) | RemoteQuery::Prefix(tool, _) => *tool,
+        RemoteQuery::Lts => Tool::Node,
+        RemoteQuery::PnpmLatest => Tool::Pnpm,
+    };
+    if tool != Tool::Node {
         let mut progress = Progress::stderr();
         progress.stage("Fetching versions");
-        let result = crate::yarn::available_versions();
+        let result = if matches!(query, RemoteQuery::PnpmLatest) {
+            crate::pnpm::latest_version().map(|version| vec![version])
+        } else {
+            available_versions_for(tool)
+        };
         progress.finish();
         let mut output = std::io::stdout().lock();
         for version in result? {
@@ -103,6 +121,9 @@ pub(crate) fn list(query: &RemoteQuery) -> Result<(), String> {
 pub(crate) fn available_versions_for(tool: Tool) -> Result<Vec<Version>, String> {
     if tool == Tool::Yarn {
         return crate::yarn::available_versions();
+    }
+    if tool == Tool::Pnpm {
+        return crate::pnpm::catalog::catalog_versions();
     }
     fetch_versions(
         &RemoteQuery::All(Tool::Node),
@@ -223,7 +244,7 @@ pub(crate) fn fetch_versions(
             continue;
         }
         let matches = match query {
-            RemoteQuery::All(_) => true,
+            RemoteQuery::All(_) | RemoteQuery::PnpmLatest => true,
             RemoteQuery::Prefix(_, prefix) => version.starts_with(prefix),
             RemoteQuery::Lts => fields[lts_column] != "-",
         };

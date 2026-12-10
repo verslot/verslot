@@ -39,6 +39,20 @@ impl Fixture {
 }
 
 fn seed_installed_tools(root: &Path) {
+    let pnpm: crate::target::Target = "pnpm@10.26.1".parse().unwrap();
+    let archive = root.join("pnpm-fixture");
+    fs::write(&archive, b"offline pnpm fixture").unwrap();
+    fs::create_dir_all(root.join("installs/pnpm")).unwrap();
+    crate::pnpm::extract_archive(
+        root,
+        &archive,
+        &root.join("installs/pnpm/10.26.1"),
+        pnpm.version,
+        &"a".repeat(64),
+    )
+    .unwrap();
+    fs::remove_file(archive).unwrap();
+
     let target: crate::target::Target = "node@22.0.0".parse().unwrap();
     let distribution =
         crate::distribution::NodeDistribution::for_current_build(target.version).unwrap();
@@ -96,6 +110,56 @@ fn file_identity(path: &Path) -> (u64, u64) {
     let file = File::open(path).unwrap();
     let information = winapi_util::file::information(&file).unwrap();
     (information.volume_serial_number(), information.file_index())
+}
+
+#[test]
+fn installing_tools_adds_their_shims_without_inspecting_other_installations() {
+    let fixture = Fixture::new();
+    fs::write(
+        fixture.root.join("installs/pnpm/10.26.1/.verslot-install"),
+        b"invalid receipt",
+    )
+    .unwrap();
+    let _lock = acquire_exclusive_lock(&fixture.root).unwrap();
+    for (tool, commands) in [
+        (Tool::Node, vec!["verslot", "node", "npm", "npx"]),
+        (
+            Tool::Yarn,
+            vec!["verslot", "node", "npm", "npx", "yarn", "yarnpkg"],
+        ),
+    ] {
+        let outcome = setup_tool_locked(&fixture.root, &fixture.source, tool).unwrap();
+        let receipt = validate_owned_directory(&fixture.root, &outcome.directory, false).unwrap();
+        assert_eq!(
+            receipt.lines().skip(2).collect::<Vec<_>>(),
+            commands
+                .iter()
+                .map(|name| executable_name(name))
+                .collect::<Vec<_>>()
+        );
+        assert!(outcome.cleanup_warning.is_none());
+    }
+    drop(_lock);
+    fixture.finish();
+}
+
+#[test]
+fn installing_more_versions_keeps_the_existing_shim_generation() {
+    let fixture = Fixture::new();
+    let _lock = acquire_exclusive_lock(&fixture.root).unwrap();
+    let outcome = setup_tool_locked(&fixture.root, &fixture.source, Tool::Node).unwrap();
+    let executable = outcome.directory.join(executable_name("verslot"));
+    let identity = file_identity(&executable);
+    let receipt = fs::read(outcome.directory.join(RECEIPT)).unwrap();
+    fs::write(&fixture.source, b"different executable").unwrap();
+
+    setup_tool_locked(&fixture.root, &fixture.source, Tool::Node).unwrap();
+
+    assert_eq!(file_identity(&executable), identity);
+    assert_eq!(fs::read(&executable).unwrap(), b"old executable");
+    assert_eq!(fs::read(outcome.directory.join(RECEIPT)).unwrap(), receipt);
+    drop(_lock);
+    fixture.finish();
 }
 
 #[test]
@@ -203,10 +267,10 @@ fn setup_preserves_the_previous_generation_after_an_unexpected_link_error() {
 }
 
 #[test]
-fn setup_upgrades_the_previous_four_command_receipt_with_yarn_entries() {
+fn setup_upgrades_the_previous_four_command_receipt_with_installed_tool_entries() {
     let fixture = Fixture::new();
     let directory = fixture.setup().unwrap();
-    for name in ["yarn", "yarnpkg"] {
+    for name in ["yarn", "yarnpkg", "pnpm"] {
         fs::remove_file(directory.join(executable_name(name))).unwrap();
     }
     let old_commands = ["verslot", "node", "npm", "npx"]

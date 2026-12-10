@@ -4,17 +4,19 @@ use std::str::FromStr;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tool {
     Node,
+    Pnpm,
     Yarn,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 2] = [Self::Node, Self::Yarn];
+    pub(crate) const ALL: [Self; 3] = [Self::Node, Self::Pnpm, Self::Yarn];
 }
 
 impl fmt::Display for Tool {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Node => f.write_str("node"),
+            Self::Pnpm => f.write_str("pnpm"),
             Self::Yarn => f.write_str("yarn"),
         }
     }
@@ -29,8 +31,9 @@ impl FromStr for Tool {
         }
         match input {
             "node" => Ok(Self::Node),
+            "pnpm" => Ok(Self::Pnpm),
             "yarn" => Ok(Self::Yarn),
-            _ => Err("unsupported tool"),
+            _ => Err("unsupported tool; choose node, yarn, or pnpm"),
         }
     }
 }
@@ -144,12 +147,18 @@ pub enum ParseTargetError {
 impl fmt::Display for ParseTargetError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::InvalidStructure => "invalid target: expected <tool>@<version> with exactly one @ and non-empty parts; example: node@22.0.0",
-            Self::UnsupportedTool => "unsupported tool",
-            Self::ComponentCount => "invalid version: expected major.minor.patch; example: node@22.0.0",
-            Self::NonAsciiDigits => "invalid version: components must contain only ASCII digits; example: node@22.0.0",
-            Self::LeadingZeros => "invalid version: leading zeros are not allowed; example: node@22.0.0",
-            Self::OutOfRange => "invalid version: components must be within 0..=4294967295; example: node@22.0.0",
+            Self::InvalidStructure => {
+                "invalid target: expected <tool>@<version>; example: node@22.0.0"
+            }
+            Self::UnsupportedTool => "unsupported tool; choose node, yarn, or pnpm",
+            Self::ComponentCount => {
+                "invalid version: expected major.minor.patch; example: node@22.0.0"
+            }
+            Self::NonAsciiDigits => "invalid version: use digits 0-9; example: node@22.0.0",
+            Self::LeadingZeros => {
+                "invalid version: leading zeros are not allowed; example: node@22.0.0"
+            }
+            Self::OutOfRange => "invalid version: number is too large; example: node@22.0.0",
         })
     }
 }
@@ -168,6 +177,7 @@ impl FromStr for Target {
         }
         let tool = match tool {
             "node" => Tool::Node,
+            "pnpm" => Tool::Pnpm,
             "yarn" => Tool::Yarn,
             _ => return Err(ParseTargetError::UnsupportedTool),
         };
@@ -205,6 +215,26 @@ impl FromStr for Target {
 #[cfg(test)]
 mod tests {
     use super::{ParseTargetError, Target, Tool, Version, VersionRequest};
+
+    #[test]
+    fn pnpm_requests_keep_exact_numeric_components_and_tool_identity() {
+        let target: Target = "pnpm@12.26.1".parse().unwrap();
+        assert_eq!(target.tool, Tool::Pnpm);
+        for (request, expected) in [
+            ("pnpm@12", true),
+            ("pnpm@12.26", true),
+            ("pnpm@12.26.1", true),
+            ("pnpm@1", false),
+            ("pnpm@12.2", false),
+            ("node@12.26.1", false),
+            ("yarn@12.26.1", false),
+        ] {
+            assert_eq!(
+                request.parse::<VersionRequest>().unwrap().matches(&target),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn yarn_targets_and_partial_requests_keep_their_tool_identity() {
@@ -418,22 +448,25 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_match_the_specification() {
+    fn diagnostics_use_concise_reasons() {
         use ParseTargetError::*;
 
         for (error, message) in [
             (
                 InvalidStructure,
-                "invalid target: expected <tool>@<version> with exactly one @ and non-empty parts; example: node@22.0.0",
+                "invalid target: expected <tool>@<version>; example: node@22.0.0",
             ),
-            (UnsupportedTool, "unsupported tool"),
+            (
+                UnsupportedTool,
+                "unsupported tool; choose node, yarn, or pnpm",
+            ),
             (
                 ComponentCount,
                 "invalid version: expected major.minor.patch; example: node@22.0.0",
             ),
             (
                 NonAsciiDigits,
-                "invalid version: components must contain only ASCII digits; example: node@22.0.0",
+                "invalid version: use digits 0-9; example: node@22.0.0",
             ),
             (
                 LeadingZeros,
@@ -441,7 +474,7 @@ mod tests {
             ),
             (
                 OutOfRange,
-                "invalid version: components must be within 0..=4294967295; example: node@22.0.0",
+                "invalid version: number is too large; example: node@22.0.0",
             ),
         ] {
             assert_eq!(error.to_string(), message);

@@ -17,6 +17,8 @@ whether it has a global selection.
 The version selected for a managed tool across directories until the user
 changes or clears the selection. Each tool's selection is independent and may be
 absent even when versions are installed.
+A tool may apply its own project configuration after startup; this does not
+change the global selection.
 
 **Bundled command**:
 A command supplied with a managed tool version, such as npm or npx in a Node.js
@@ -43,6 +45,11 @@ that are no longer maintained.
 An official release with a distribution available through the tool's supported
 official source for the current platform. Remote availability is independent of
 whether the version is installed locally.
+
+**Remote catalog version**:
+An **Official release** advertised by a managed tool's supported version catalog.
+Listing it does not guarantee a compatible, verifiable distribution for the
+current platform.
 
 **Prefix filter**:
 A restriction on remote version discovery that keeps releases whose version
