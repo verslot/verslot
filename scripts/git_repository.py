@@ -41,6 +41,6 @@ def find_release_baseline(repository: Path) -> tuple[str, Version]:
 
 def read_commit_messages(repository: Path, tag: str) -> list[str]:
     output = read_git_output(
-        repository, "log", "--no-merges", "--reverse", "--format=%B%x00", f"{tag}..HEAD"
+        repository, "log", "--no-merges", "--format=%B%x00", f"{tag}..HEAD"
     )
     return [message.strip() for message in output.split("\0") if message.strip()]

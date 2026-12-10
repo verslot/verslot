@@ -174,6 +174,40 @@ class PreReleaseTests(unittest.TestCase):
         self.commit("fix(cli): include a later change")
         self.assert_preflight_failure("CHANGELOG.md does not match")
 
+    def test_changelog_groups_list_newest_commits_first(self):
+        self.fixture()
+        for message in (
+            "feat(cli)!: add older feature",
+            "fix(storage): repair older selection",
+            "perf(download): improve older download",
+            "refactor(storage)!: remove older layout",
+            "feat(cli)!: add newer feature",
+            "fix(storage): repair newer selection",
+            "perf(download): improve newer download",
+            "refactor(storage)!: remove newer layout",
+        ):
+            self.commit(message)
+        expected_notes = (
+            "### Breaking Changes\n\n"
+            "- **storage** [**breaking**] remove newer layout\n"
+            "- **cli** [**breaking**] add newer feature\n"
+            "- **storage** [**breaking**] remove older layout\n"
+            "- **cli** [**breaking**] add older feature\n\n"
+            "### Features\n\n"
+            "- **cli** [**breaking**] add newer feature\n"
+            "- **cli** [**breaking**] add older feature\n\n"
+            "### Bug Fixes\n\n"
+            "- **storage** repair newer selection\n"
+            "- **storage** repair older selection\n\n"
+            "### Performance\n\n"
+            "- **download** improve newer download\n"
+            "- **download** improve older download"
+        )
+        self.assertIn(expected_notes, self.run_release("--dry-run"))
+        self.run_release()
+        changelog = (self.repository / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(expected_notes, changelog)
+
     def test_fix_and_perf_trigger_patch_releases(self):
         self.fixture()
         self.commit("perf(cli): speed up version selection")
