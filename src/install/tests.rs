@@ -288,16 +288,15 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
     fs::create_dir_all(fixture.0.join("installs/node")).unwrap();
     complete_staging(&fixture.0.join("installs/node/18.1.9"), &old);
     let files = NodePlatform::current().unwrap().index_file;
-    let responses = ["18.1.10", "18.1.10", "18.1.11"].map(|version| {
-        crate::download::tests::response(
-            format!("version\tfiles\tlts\nv18.1.9\t{files}\t-\nv{version}\t{files}\t-\n")
-                .as_bytes(),
-        )
-    });
-    let (url, server) = crate::download::tests::serve(responses.into());
     for (version, install_new) in [("18.1.10", true), ("18.1.10", false), ("18.1.11", true)] {
         let target = format!("node@{version}").parse::<Target>().unwrap();
         let bytes = archive_fixture(&target);
+        let response = crate::download::tests::response(
+            format!("version\tfiles\tlts\nv18.1.9\t{files}\t-\nv{version}\t{files}\t-\n")
+                .as_bytes(),
+        );
+        // Each server only waits for this lookup, even if installation takes longer.
+        let (url, server) = crate::download::tests::serve(vec![response]);
         let mut output = Vec::new();
         let result = install_requested_with_progress(
             &fixture.0,
@@ -311,6 +310,7 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
             remove_operation,
         )
         .unwrap();
+        server.join().unwrap();
         assert_eq!(
             result,
             format!(
@@ -327,7 +327,6 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
             assert_eq!(output, b"   Preparing node@18.1\n");
         }
     }
-    server.join().unwrap();
     validate_installation(&fixture.0, &old).unwrap();
     assert_eq!(
         fs::read_dir(fixture.0.join("installs/node"))
