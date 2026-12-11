@@ -12,7 +12,7 @@ use crate::mutation::{
 use crate::shim::executable_name;
 use crate::{download, logger, output, setup, storage::Storage};
 
-mod release;
+pub(crate) mod release;
 
 const MARKER: &str = ".verslot-self-update";
 const MARKER_CONTENT: &str = "verslot-self-update-v1\n";

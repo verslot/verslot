@@ -79,6 +79,12 @@ def read_release_artifacts(artifact_root, tag, commit):
         files[checksum.name] = checksum
         build_evidence[target] = evidence.rstrip()
         artifact_digests.append(f"{digest}/{sha256(evidence_path)}")
+    installer = artifact_root / "verslot-x86_64-pc-windows-msvc" / "install.ps1"
+    source = Path(os.environ["GITHUB_WORKSPACE"]) / "install.ps1"
+    if installer.read_bytes() != source.read_bytes():
+        raise RuntimeError("Installer does not match the tagged source")
+    files[installer.name] = installer
+    artifact_digests.append(sha256(installer))
     return files, build_evidence, artifact_digests
 
 
@@ -138,13 +144,27 @@ def write_release_notes(path, tag, commit, changes, ci_url, run_marker, build_ev
         "",
         "## Installation",
         "",
+        "On Windows x64, run this in your current PowerShell session:",
+        "",
+        "```powershell",
+        f"irm {repository_url}/releases/download/{tag}/install.ps1 | iex",
+        "```",
+        "",
+        "The script verifies the ZIP, runs setup and configures your user and current-session PATH.",
+        "No administrator privileges are required. Re-running upgrades but never downgrades.",
+        "Use `verslot self update` for subsequent updates. See the",
+        f"[Windows installation guide]({repository_url}/blob/{tag}/docs/windows-installation.md)",
+        "for inspect-first installation, PATH conflicts and manual removal.",
+        "",
+        "For manual installation on Windows, macOS or Linux:",
+        "",
         "1. Download the archive for your platform and its matching `.sha256` file from this release.",
         (
             "2. Compare the digest in the `.sha256` file with `Get-FileHash <archive> -Algorithm SHA256` on Windows, "
             "`shasum -a 256 <archive>` on macOS, or `sha256sum <archive>` on Linux."
         ),
         (
-            r"3. Extract the archive into a directory you can keep. From that directory, run `.\verslot.exe setup`"
+            r"3. Extract the archive. From that directory, run `.\verslot.exe setup`"
             " in PowerShell or `./verslot setup` on macOS or Linux."
         ),
         "4. Prepend the shim directory printed by `setup` to `PATH` and run `verslot --version`.",
@@ -271,7 +291,7 @@ def create_release_draft():
         or len(names) != len(files)
         or set(names) != files.keys()
     ):
-        raise RuntimeError("The draft does not contain the expected six assets")
+        raise RuntimeError("The draft does not contain the expected release assets")
     print(f"Draft Release {tag} is ready for manual review.")
 
 

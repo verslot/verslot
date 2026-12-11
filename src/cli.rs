@@ -68,7 +68,11 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Create or refresh the unified command entry points.
-    Setup,
+    Setup {
+        /// Preserve an equal or newer owned installation during bootstrap.
+        #[arg(long, hide = true)]
+        no_downgrade: bool,
+    },
     /// Manage the Verslot installation.
     #[command(name = "self")]
     SelfManage {

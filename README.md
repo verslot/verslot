@@ -2,7 +2,19 @@
 
 Verslot is a tool version manager for Node.js, pnpm and Yarn, written in Rust.
 
-Download Verslot from [GitHub Releases](https://github.com/verslot/verslot/releases).
+On Windows x64, install from your current PowerShell session (no administrator
+privileges required):
+
+```powershell
+irm https://github.com/verslot/verslot/releases/latest/download/install.ps1 | iex
+```
+
+The installer verifies the download and configures your user and current-session
+PATH. Re-running upgrades without downgrading.
+See [Windows installation](docs/windows-installation.md) to inspect the script
+before running it, install manually, or remove Verslot.
+ZIP and macOS/Linux archives remain available from
+[GitHub Releases](https://github.com/verslot/verslot/releases).
 
 ## Quick start
 
@@ -11,7 +23,8 @@ verslot install node@24
 verslot use node@24
 ```
 
-Installing a tool automatically creates its command shims. Put
+Installing a tool automatically creates its command shims. For manual
+installations, put
 `%LOCALAPPDATA%\verslot\shims` (Windows) or `$HOME/.verslot/shims` (macOS/Linux)
 first on `PATH`, then run `node --version` to check the selection.
 Use `yarn@<version>` in the same commands to manage Yarn, which

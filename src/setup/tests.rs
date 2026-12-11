@@ -23,7 +23,7 @@ impl Fixture {
     }
 
     fn setup(&self) -> io::Result<PathBuf> {
-        setup_at(&self.root, &self.source, |source, shim| {
+        setup_at(&self.root, &self.source, false, |source, shim| {
             fs::hard_link(source, shim)
         })
         .map(|outcome| outcome.directory)
@@ -225,7 +225,7 @@ fn setup_migrates_legacy_copies_with_the_same_digest_and_commands() {
 #[test]
 fn setup_copies_entries_when_hard_links_are_unavailable() {
     let fixture = Fixture::new();
-    let directory = setup_at(&fixture.root, &fixture.source, |_, _| {
+    let directory = setup_at(&fixture.root, &fixture.source, false, |_, _| {
         #[cfg(windows)]
         let error = io::Error::from_raw_os_error(50);
         #[cfg(target_os = "linux")]
@@ -252,7 +252,7 @@ fn setup_preserves_the_previous_generation_after_an_unexpected_link_error() {
     let directory = fixture.setup().unwrap();
     fs::write(&fixture.source, b"new executable").unwrap();
 
-    let error = setup_at(&fixture.root, &fixture.source, |_, _| {
+    let error = setup_at(&fixture.root, &fixture.source, false, |_, _| {
         Err(io::Error::from(io::ErrorKind::AlreadyExists))
     })
     .unwrap_err();

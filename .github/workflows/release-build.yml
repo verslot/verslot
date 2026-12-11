@@ -128,6 +128,7 @@ jobs:
           $license = Join-Path $env:GITHUB_WORKSPACE 'LICENSE'
           if ($env:RUNNER_OS -eq 'Windows') {
             Compress-Archive -LiteralPath @($binary, $license) -DestinationPath $archive
+            Copy-Item -LiteralPath install.ps1 -Destination (Join-Path $artifactDirectory 'install.ps1')
           } else {
             & tar -czf $archive -C (Split-Path $binary) $env:EXECUTABLE -C $env:GITHUB_WORKSPACE 'LICENSE'
             if ($LASTEXITCODE -ne 0) { throw 'Could not create archive' }

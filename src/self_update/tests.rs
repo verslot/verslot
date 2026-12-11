@@ -128,6 +128,21 @@ fn stable_selection_compares_versions_numerically_and_never_downgrades() {
 }
 
 #[test]
+fn release_selection_keeps_using_the_zip_when_an_installer_asset_is_present() {
+    let target = "x86_64-pc-windows-msvc";
+    let mut value = metadata("1.0.0", target);
+    value["assets"].as_array_mut().unwrap().push(json!({
+        "name": "install.ps1",
+        "state": "uploaded",
+        "browser_download_url": "https://github.com/verslot/verslot/releases/download/v1.0.0/install.ps1",
+    }));
+    assert!(matches!(
+        release::select(&value, "0.8.0", target).unwrap(),
+        release::Selection::Update(_)
+    ));
+}
+
+#[test]
 fn release_selection_rejects_drafts_prereleases_and_unsafe_tags() {
     let target = "x86_64-pc-windows-msvc";
     for field in ["draft", "prerelease"] {

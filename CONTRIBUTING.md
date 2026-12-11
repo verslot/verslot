@@ -14,6 +14,12 @@ removed. Feature requests should state the use case, scope and acceptance
 criteria. Search existing Issues before opening a duplicate.
 
 Precompiled binary distribution is tracked by [#12](https://github.com/verslot/verslot/issues/12).
+The Windows PowerShell installer is tracked by
+[#55](https://github.com/verslot/verslot/issues/55). Run its offline regression
+suite with `powershell -NoProfile -File .github/scripts/test_windows_installer.ps1 -Executable target/debug/verslot.exe`
+and `pwsh -NoProfile -File .github/scripts/test_windows_installer.ps1 -Executable target/debug/verslot.exe`
+after building the debug executable. The suite replaces network and user-registry
+operations with fixtures and never changes the account's persistent PATH.
 M1's independent historical acceptance is unrecorded; we do not retroactively
 accept it or require reconciliation for current releases.
 
@@ -118,8 +124,10 @@ Run its fixture tests with
 5. Confirm all three jobs pass on the tagged SHA. Each verifies its archive,
    checksum, extracted executable and shim before uploading. After all pass, the
    workflow verifies the matching main CI run and creates a Release draft with
-   the three archives and three `.sha256` files. The draft notes include the
-   tagged version's `CHANGELOG.md` section, SHA, CI and build links, runner
+   the three archives, three `.sha256` files and the tagged `install.ps1`.
+   The installer asset must match the checked-out tagged source byte for byte.
+   The draft notes include the tagged version's `CHANGELOG.md` section,
+   SHA, CI and build links, runner
    versions and runtime dependencies, including Linux glibc symbol versions.
 6. Download the three artifacts from that run. On each target, use an environment
    without Rust or native build tools. Use the draft's installation instructions
@@ -127,7 +135,12 @@ Run its fixture tests with
    matches the Cargo version, `--help` succeeds and the new shim runs. Record
    the tested OS versions and runtime requirements in the draft; do not claim
    unverified minimum versions.
-7. Review the six attachments, notes and historical M5 evidence links, then
+   On Windows, also verify the script as a standard user in PowerShell 5.1 and 7:
+   install, repeat, upgrade, retain a newer version, and resolve commands in the
+   same session and a new terminal. Check PATH preservation and `self update`.
+   Use a disposable account for this acceptance, since the real script modifies
+   its user's persistent PATH.
+7. Review the seven attachments, notes and historical M5 evidence links, then
    publish the draft. Download the public assets and verify their filenames and
    SHA-256 digests. Verify the remote tag SHA against the final commit. Link the
    first binary Release to #12 before closing it.

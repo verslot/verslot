@@ -35,8 +35,8 @@ pub fn run() -> Result<(), String> {
             command: cli::SelfCommand::Update,
         } => self_update::update(),
         Command::SelfUpdateComplete { operation } => self_update::complete(&operation),
-        Command::Setup => {
-            let outcome = setup::setup().map_err(|error| format!("setup: {error}"))?;
+        Command::Setup { no_downgrade } => {
+            let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
             let directory = output::format_path_for_display(&outcome.directory);
             output::print_result(&format!(
                 "configured shims at {directory}\nPut this directory first on PATH, then open a new terminal."

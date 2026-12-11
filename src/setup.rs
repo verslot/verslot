@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
@@ -24,10 +25,10 @@ pub(crate) struct SetupOutcome {
     pub(crate) cleanup_warning: Option<String>,
 }
 
-pub(crate) fn setup() -> io::Result<SetupOutcome> {
+pub(crate) fn setup(no_downgrade: bool) -> io::Result<SetupOutcome> {
     let storage = Storage::from_env()?;
     let source = fs::canonicalize(std::env::current_exe()?)?;
-    setup_at(storage.root(), &source, |source, shim| {
+    setup_at(storage.root(), &source, no_downgrade, |source, shim| {
         fs::hard_link(source, shim)
     })
     .map_err(|error| {
@@ -45,12 +46,51 @@ pub(crate) fn setup() -> io::Result<SetupOutcome> {
 fn setup_at(
     root: &Path,
     source: &Path,
+    no_downgrade: bool,
     create_hard_link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<SetupOutcome> {
     fs::create_dir_all(root)?;
     let root = fs::canonicalize(root)?;
     let _lock = acquire_exclusive_lock(&root)?;
+    // Check under the same lock as publication so bootstrap cannot undo a self-update.
+    if no_downgrade && retain_installed_version(&root)? {
+        return Ok(SetupOutcome {
+            directory: root.join("shims"),
+            cleanup_warning: None,
+        });
+    }
     refresh_shims(&root, source, create_hard_link)
+}
+
+fn retain_installed_version(root: &Path) -> io::Result<bool> {
+    let directory = root.join("shims");
+    match fs::symlink_metadata(&directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+        Ok(_) => {}
+    }
+    validate_owned_directory(root, &directory, false)?;
+    let mut command = Command::new(directory.join(executable_name("verslot")));
+    command.arg("--version").env("NO_COLOR", "1");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // The PowerShell bootstrap has no console of its own.
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let output = command.output()?;
+    let version = std::str::from_utf8(&output.stdout)
+        .ok()
+        .and_then(|text| text.trim().strip_prefix("verslot "))
+        .filter(|_| output.status.success())
+        .ok_or_else(|| {
+            io::Error::other("cannot read the owned Verslot version; preserved installation")
+        })?;
+    let installed =
+        crate::self_update::release::version_parts(version).map_err(io::Error::other)?;
+    let candidate = crate::self_update::release::version_parts(env!("CARGO_PKG_VERSION"))
+        .map_err(io::Error::other)?;
+    Ok(installed >= candidate)
 }
 
 // The self updater keeps the mutation lock across ownership validation and publication.

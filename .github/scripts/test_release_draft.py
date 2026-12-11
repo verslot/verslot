@@ -74,6 +74,8 @@ class ReleaseDraftTests(unittest.TestCase):
 
         self.changelog = scratch / "CHANGELOG.md"
         self.changelog.write_text(CHANGELOG, encoding="utf-8")
+        self.installer_source = scratch / "install.ps1"
+        self.installer_source.write_bytes(b"# tagged installer\n")
         artifact_root = scratch / "verslot-artifacts"
         for target, extension in {
             "x86_64-pc-windows-msvc": "zip",
@@ -96,6 +98,8 @@ class ReleaseDraftTests(unittest.TestCase):
         windows = artifact_root / "verslot-x86_64-pc-windows-msvc"
         self.archive = windows / f"verslot-{TAG}-x86_64-pc-windows-msvc.zip"
         self.evidence = windows / "build-info.txt"
+        self.installer = windows / "install.ps1"
+        self.installer.write_bytes(self.installer_source.read_bytes())
 
     def github_response(self, path):
         if path == f"git/ref/tags/{TAG}":
@@ -174,6 +178,12 @@ class ReleaseDraftTests(unittest.TestCase):
             draft.create_release_draft()
         self.assertEqual(self.calls, [])
 
+    def test_rejects_an_installer_from_another_commit(self):
+        self.installer.write_bytes(b"# unrelated installer\n")
+        with self.assertRaisesRegex(RuntimeError, "Installer does not match"):
+            draft.create_release_draft()
+        self.assertEqual(self.calls, [])
+
     def test_requires_the_tagged_commit_and_successful_main_ci(self):
         self.remote_commit = "c" * 40
         with self.assertRaisesRegex(RuntimeError, "remote tag no longer points"):
@@ -215,6 +225,7 @@ class ReleaseDraftTests(unittest.TestCase):
         self.assertNotRegex(notes, "Future change|Other release|Previous release")
         self.assertIn("## Installation", notes)
         self.assertIn("`./verslot setup`", notes)
+        self.assertIn(f"/releases/download/{TAG}/install.ps1 | iex", notes)
 
         self.uploads_before_failure = None
         original_evidence = self.evidence.read_bytes()
@@ -227,7 +238,8 @@ class ReleaseDraftTests(unittest.TestCase):
 
         draft.create_release_draft()
         self.assertTrue(self.release["draft"])
-        self.assertEqual(len(self.release["assets"]), 6)
+        self.assertEqual(len(self.release["assets"]), 7)
+        self.assertEqual(self.asset_bytes["install.ps1"], self.installer_source.read_bytes())
         self.assertEqual(self.calls.count("create"), 1)
         self.assertEqual(self.calls.count("download"), 2)
 
@@ -246,3 +258,19 @@ class ReleaseDraftTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Existing asset differs"):
             draft.create_release_draft()
         self.assertEqual(self.calls.count("upload"), calls.count("upload"))
+
+    def test_rejects_changed_installer_in_an_existing_draft(self):
+        draft.create_release_draft()
+        self.asset_bytes["install.ps1"] = b"changed"
+        with self.assertRaisesRegex(RuntimeError, "Existing asset differs"):
+            draft.create_release_draft()
+
+    def test_installer_digest_binds_a_partial_draft_to_its_original_inputs(self):
+        self.uploads_before_failure = 2
+        with self.assertRaisesRegex(RuntimeError, "Could not upload"):
+            draft.create_release_draft()
+        self.installer.write_bytes(b"# changed tagged input\n")
+        self.installer_source.write_bytes(self.installer.read_bytes())
+        self.uploads_before_failure = None
+        with self.assertRaisesRegex(RuntimeError, "different artifacts"):
+            draft.create_release_draft()
