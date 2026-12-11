@@ -127,14 +127,14 @@ Run its fixture tests with
    the three archives, three `.sha256` files and the tagged `install.ps1`.
    The installer asset must match the checked-out tagged source byte for byte.
    The draft notes include the tagged version's `CHANGELOG.md` section,
-   SHA, CI and build links, runner
-   versions and runtime dependencies, including Linux glibc symbol versions.
+   SHA, CI and build links. Each Actions artifact retains `build-info.txt` with
+   runner versions and runtime dependencies, including Linux glibc symbol versions.
 6. Download the three artifacts from that run. On each target, use an environment
-   without Rust or native build tools. Use the draft's installation instructions
-   to verify, extract and set up the downloaded files. Confirm `--version`
-   matches the Cargo version, `--help` succeeds and the new shim runs. Record
-   the tested OS versions and runtime requirements in the draft; do not claim
-   unverified minimum versions.
+   without Rust or native build tools. Verify the archive's SHA-256 checksum
+   against its `.sha256` file, extract it, and run `setup` from the extracted
+   executable. Confirm `--version` matches the Cargo version, `--help` succeeds
+   and the new shim runs. Record the tested OS versions and runtime requirements
+   with the acceptance results; do not claim unverified minimum versions.
    On Windows, also verify the script as a standard user in PowerShell 5.1 and 7:
    install, repeat, upgrade, retain a newer version, and resolve commands in the
    same session and a new terminal. Check PATH preservation and `self update`.

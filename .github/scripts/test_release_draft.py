@@ -223,9 +223,15 @@ class ReleaseDraftTests(unittest.TestCase):
         notes = self.release["body"]
         self.assertIn("### Fixed\n\n- Preserve shim paths.", notes)
         self.assertNotRegex(notes, "Future change|Other release|Previous release")
-        self.assertIn("## Installation", notes)
-        self.assertIn("`./verslot setup`", notes)
-        self.assertIn(f"/releases/download/{TAG}/install.ps1 | iex", notes)
+        self.assertIn(f"Commit: {COMMIT}", notes)
+        self.assertIn("CI: https://github.test/ci/1", notes)
+        self.assertIn(
+            "Release build: https://github.test/verslot/verslot/actions/runs/12345", notes
+        )
+        self.assertNotIn("## Installation", notes)
+        self.assertNotIn("## Build environments and runtime dependencies", notes)
+        self.assertNotIn("<details>", notes)
+        self.assertNotIn("Record the independently tested environments", notes)
 
         self.uploads_before_failure = None
         original_evidence = self.evidence.read_bytes()

@@ -56,7 +56,6 @@ def sha256(path):
 
 def read_release_artifacts(artifact_root, tag, commit):
     files = {}
-    build_evidence = {}
     artifact_digests = []
     for target, extension in TARGETS.items():
         directory = artifact_root / f"verslot-{target}"
@@ -77,7 +76,6 @@ def read_release_artifacts(artifact_root, tag, commit):
 
         files[archive.name] = archive
         files[checksum.name] = checksum
-        build_evidence[target] = evidence.rstrip()
         artifact_digests.append(f"{digest}/{sha256(evidence_path)}")
     installer = artifact_root / "verslot-x86_64-pc-windows-msvc" / "install.ps1"
     source = Path(os.environ["GITHUB_WORKSPACE"]) / "install.ps1"
@@ -85,7 +83,7 @@ def read_release_artifacts(artifact_root, tag, commit):
         raise RuntimeError("Installer does not match the tagged source")
     files[installer.name] = installer
     artifact_digests.append(sha256(installer))
-    return files, build_evidence, artifact_digests
+    return files, artifact_digests
 
 
 def find_successful_tagged_ci(tag, commit):
@@ -127,7 +125,7 @@ def read_release_changes(changelog_path, tag):
     return changes
 
 
-def write_release_notes(path, tag, commit, changes, ci_url, run_marker, build_evidence):
+def write_release_notes(path, tag, commit, changes, ci_url, run_marker):
     repository_url = (
         f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
     )
@@ -142,54 +140,7 @@ def write_release_notes(path, tag, commit, changes, ci_url, run_marker, build_ev
         f"Release build: {repository_url}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
         run_marker,
         "",
-        "## Installation",
-        "",
-        "On Windows x64, run this in your current PowerShell session:",
-        "",
-        "```powershell",
-        f"irm {repository_url}/releases/download/{tag}/install.ps1 | iex",
-        "```",
-        "",
-        "The script verifies the ZIP, runs setup and configures your user and current-session PATH.",
-        "No administrator privileges are required. Re-running upgrades but never downgrades.",
-        "Use `verslot self update` for subsequent updates. See the",
-        f"[Windows installation guide]({repository_url}/blob/{tag}/docs/windows-installation.md)",
-        "for inspect-first installation, PATH conflicts and manual removal.",
-        "",
-        "For manual installation on Windows, macOS or Linux:",
-        "",
-        "1. Download the archive for your platform and its matching `.sha256` file from this release.",
-        (
-            "2. Compare the digest in the `.sha256` file with `Get-FileHash <archive> -Algorithm SHA256` on Windows, "
-            "`shasum -a 256 <archive>` on macOS, or `sha256sum <archive>` on Linux."
-        ),
-        (
-            r"3. Extract the archive. From that directory, run `.\verslot.exe setup`"
-            " in PowerShell or `./verslot setup` on macOS or Linux."
-        ),
-        "4. Prepend the shim directory printed by `setup` to `PATH` and run `verslot --version`.",
-        "",
-        "## Build environments and runtime dependencies",
     ]
-    for target, evidence in build_evidence.items():
-        notes.extend(
-            [
-                "",
-                f"<details><summary>{target}</summary>",
-                "",
-                "```text",
-                evidence,
-                "```",
-                "</details>",
-            ]
-        )
-    notes.extend(
-        [
-            "",
-            "Record the independently tested environments before publishing this draft.",
-            "",
-        ]
-    )
     path.write_text("\n".join(notes), encoding="utf-8", newline="\n")
 
 
@@ -211,7 +162,7 @@ def create_release_draft():
         raise RuntimeError("Expected the tagged commit SHA")
 
     runner_temp = Path(os.environ["RUNNER_TEMP"])
-    files, evidence, digests = read_release_artifacts(
+    files, digests = read_release_artifacts(
         runner_temp / "verslot-artifacts", tag, commit
     )
     ci_url = find_successful_tagged_ci(tag, commit)
@@ -220,7 +171,7 @@ def create_release_draft():
     )
     run_marker = f"<!-- verslot-release-run:{os.environ['GITHUB_RUN_ID']} {' '.join(digests)} -->"
     notes_path = runner_temp / "verslot-release-notes.md"
-    write_release_notes(notes_path, tag, commit, changes, ci_url, run_marker, evidence)
+    write_release_notes(notes_path, tag, commit, changes, ci_url, run_marker)
 
     release = find_release(tag)
     if release is None:
