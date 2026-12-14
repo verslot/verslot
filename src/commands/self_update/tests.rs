@@ -346,7 +346,7 @@ fn status_observer_releases_the_mutation_lock_waits_and_keeps_the_installer_exit
         command
             .args([
                 "--exact",
-                "self_update::tests::updater_process_fixture",
+                "commands::self_update::tests::updater_process_fixture",
                 "--nocapture",
             ])
             .env("VERSLOT_SELF_UPDATE_TEST_ROOT", &root)

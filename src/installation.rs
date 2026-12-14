@@ -69,8 +69,8 @@ pub(crate) fn validate_staging(root: &Path, directory: &Path, target: &Target) -
             target,
             &NodeDistribution::for_current_build(target.version).map_err(invalid)?,
         ),
-        Tool::Yarn => crate::yarn::validate_directory(root, directory, target),
-        Tool::Pnpm => crate::pnpm::validate_directory(root, directory, target),
+        Tool::Yarn => crate::tools::yarn::validate_directory(root, directory, target),
+        Tool::Pnpm => crate::tools::pnpm::validate_directory(root, directory, target),
     }
 }
 

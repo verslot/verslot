@@ -43,7 +43,7 @@ fn seed_installed_tools(root: &Path) {
     let archive = root.join("pnpm-fixture");
     fs::write(&archive, b"offline pnpm fixture").unwrap();
     fs::create_dir_all(root.join("installs/pnpm")).unwrap();
-    crate::pnpm::extract_archive(
+    crate::tools::pnpm::extract_archive(
         root,
         &archive,
         &root.join("installs/pnpm/10.26.1"),

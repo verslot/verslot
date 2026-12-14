@@ -4,12 +4,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::installation::validate_installation;
-use crate::mutation::{
+use crate::storage::mutation::{
     StorageLock, acquire_lock, acquire_read_lock, is_link, reject_switch_residue,
 };
 use crate::target::{Target, Tool, Version, VersionRequest};
 
 mod links;
+pub(crate) mod mutation;
 
 #[cfg(unix)]
 mod switching;

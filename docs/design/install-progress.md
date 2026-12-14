@@ -29,14 +29,14 @@ Missing, invalid or observably inconsistent totals show only downloaded bytes.
   the archive. `copy_bounded` reads in 64 KiB chunks, checks limits, writes bytes
   and updates SHA-256. The resulting digest is compared after the copy returns.
   Both requests share the existing 15-minute deadline.
-- `src/install.rs`: an existing complete installation returns before `prepare`.
+- `src/commands/install.rs`: an existing complete installation returns before `prepare`.
   New installations download, extract, validate staging, rename into place and
   clean up. Cleanup failure after rename still returns an error.
-- `src/lib.rs` prints the final successful result; `src/main.rs` prints errors.
+- `src/cli/dispatch.rs` prints the final successful result; `src/main.rs` prints errors.
   Preserve `installed node@<version>` and `already installed node@<version>` on
   stdout. Failure still has empty stdout and the existing nonzero exit code.
 - `src/download/tests.rs` already has in-memory readers/writers and local HTTP
-  fixtures. `src/install/tests.rs` has private preparation and cleanup seams;
+  fixtures. `src/commands/install/tests.rs` has private preparation and cleanup seams;
   `tests/cli.rs` covers duplicate installation with empty stderr.
 
 The [M3 contract](../archive/milestones/m3/v0.3.md) remains the reference for

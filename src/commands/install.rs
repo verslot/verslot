@@ -4,15 +4,17 @@ use std::path::Path;
 
 #[cfg(test)]
 use crate::distribution::NodeDistribution;
-use crate::distribution::NodePlatform;
 use crate::download::download_verified_archive_with_progress;
 use crate::installation::{
     extract_verified_archive, real_directory, validate_installation, validate_staging,
 };
-use crate::mutation::{acquire_lock, allocate_operation, create_directory, remove_operation};
-use crate::progress::Progress;
 use crate::storage::Storage;
+use crate::storage::mutation::{
+    acquire_lock, allocate_operation, create_directory, remove_operation,
+};
 use crate::target::{Target, Tool, Version, VersionRequest};
+use crate::terminal::progress::Progress;
+use crate::tools::node::NodePlatform;
 
 pub(crate) fn install(request: &VersionRequest) -> Result<String, String> {
     let tool = request.tool();
@@ -27,8 +29,8 @@ pub(crate) fn install(request: &VersionRequest) -> Result<String, String> {
         || crate::remote::available_versions_for(tool),
         |version, archive, progress| match tool {
             Tool::Node => download_verified_archive_with_progress(version, archive, progress),
-            Tool::Yarn => crate::yarn::download_archive(version, archive, progress),
-            Tool::Pnpm => crate::pnpm::download_archive(version, archive, progress),
+            Tool::Yarn => crate::tools::yarn::download_archive(version, archive, progress),
+            Tool::Pnpm => crate::tools::pnpm::download_archive(version, archive, progress),
         },
         remove_operation,
     )
@@ -95,12 +97,20 @@ fn install_with_progress(
                 Tool::Node => {
                     extract_verified_archive(root, &archive, staging, target.version, &digest)
                 }
-                Tool::Yarn => {
-                    crate::yarn::extract_archive(root, &archive, staging, target.version, &digest)
-                }
-                Tool::Pnpm => {
-                    crate::pnpm::extract_archive(root, &archive, staging, target.version, &digest)
-                }
+                Tool::Yarn => crate::tools::yarn::extract_archive(
+                    root,
+                    &archive,
+                    staging,
+                    target.version,
+                    &digest,
+                ),
+                Tool::Pnpm => crate::tools::pnpm::extract_archive(
+                    root,
+                    &archive,
+                    staging,
+                    target.version,
+                    &digest,
+                ),
             }
             .map_err(|error| error.to_string())
         },
@@ -121,9 +131,9 @@ fn install_at(
         Tool::Node => {
             NodePlatform::current()?;
         }
-        Tool::Yarn => crate::yarn::validate_version(target.version)?,
+        Tool::Yarn => crate::tools::yarn::validate_version(target.version)?,
         Tool::Pnpm => {
-            crate::pnpm::Distribution::current(target.version)?;
+            crate::tools::pnpm::Distribution::current(target.version)?;
         }
     }
     fs::create_dir_all(root).map_err(|error| format!("create storage: {error}"))?;
@@ -188,15 +198,15 @@ fn install_at(
 fn create_installed_tool_shims(root: &Path, target: &Target) -> Result<(), String> {
     let outcome = std::env::current_exe()
         .and_then(fs::canonicalize)
-        .and_then(|source| crate::setup::setup_tool_locked(root, &source, target.tool))
+        .and_then(|source| crate::commands::setup::setup_tool_locked(root, &source, target.tool))
         .map_err(|error| {
             format!(
                 "{target} is installed but command shim setup failed: {error}; resolve the conflict and retry `verslot install {target}`"
             )
         })?;
     if let Some(warning) = outcome.cleanup_warning {
-        crate::logger::print_stderr(
-            crate::logger::Symbol::None,
+        crate::terminal::logger::print_stderr(
+            crate::terminal::logger::Symbol::None,
             &format!("warning: {warning}\n"),
         );
     }

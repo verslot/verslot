@@ -13,8 +13,8 @@ from pathlib import Path
 EVIDENCE = Path("target/terminal-acceptance")
 DOTS = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 TESTS = [
-    "progress::tests::stage_output_smoke",
-    "install::tests::installation_progress_smoke",
+    "terminal::progress::tests::stage_output_smoke",
+    "commands::install::tests::installation_progress_smoke",
 ]
 
 

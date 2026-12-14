@@ -5,7 +5,7 @@ use std::path::Path;
 use super::links::UnixLink;
 use super::{Storage, selection_not_installed};
 use crate::installation::{real_directory, validate_installation};
-use crate::mutation::{acquire_lock, create_directory};
+use crate::storage::mutation::{acquire_lock, create_directory};
 use crate::target::{Target, Tool, Version, VersionRequest};
 
 // Private checkpoints allow deterministic failures without production environment switches.

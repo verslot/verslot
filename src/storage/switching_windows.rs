@@ -5,7 +5,7 @@ use std::path::Path;
 use super::links::WindowsJunction;
 use super::{Storage, selection_not_installed};
 use crate::installation::{real_directory, validate_installation};
-use crate::mutation::{acquire_lock, create_directory};
+use crate::storage::mutation::{acquire_lock, create_directory};
 use crate::target::{Target, Tool, Version, VersionRequest};
 
 // Private checkpoints exercise failures without production environment switches.

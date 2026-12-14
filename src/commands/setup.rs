@@ -7,13 +7,13 @@ use sha2::{Digest, Sha256};
 
 use crate::installation::{real_directory, regular_file};
 use crate::inventory::read_installations;
-use crate::mutation::{
-    acquire_exclusive_lock, allocate_operation, create_directory, remove_operation,
-};
-use crate::output::format_path_for_display as display_path;
 use crate::shim::{COMMANDS, executable_name, is_command_file};
 use crate::storage::Storage;
+use crate::storage::mutation::{
+    acquire_exclusive_lock, allocate_operation, create_directory, remove_operation,
+};
 use crate::target::Tool;
+use crate::terminal::output::format_path_for_display as display_path;
 
 const RECEIPT: &str = ".verslot-shims";
 const LEGACY_RECEIPT_VERSION: &str = "verslot-shims-v1";
@@ -87,8 +87,8 @@ fn retain_installed_version(root: &Path) -> io::Result<bool> {
             io::Error::other("cannot read the owned Verslot version; preserved installation")
         })?;
     let installed =
-        crate::self_update::release::version_parts(version).map_err(io::Error::other)?;
-    let candidate = crate::self_update::release::version_parts(env!("CARGO_PKG_VERSION"))
+        crate::commands::self_update::release::version_parts(version).map_err(io::Error::other)?;
+    let candidate = crate::commands::self_update::release::version_parts(env!("CARGO_PKG_VERSION"))
         .map_err(io::Error::other)?;
     Ok(installed >= candidate)
 }
@@ -165,7 +165,7 @@ fn refresh_named_shims(
     names: &[String],
     create_hard_link: impl Fn(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<SetupOutcome> {
-    let update_cleanup = crate::self_update::cleanup_pending(root)?;
+    let update_cleanup = crate::commands::self_update::cleanup_pending(root)?;
     let directory = root.join("shims");
     let backup = root.join(".shims-previous");
     let backup_exists = match fs::symlink_metadata(&backup) {
