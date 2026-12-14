@@ -78,7 +78,7 @@ def read_release_artifacts(artifact_root, tag, commit):
         files[checksum.name] = checksum
         artifact_digests.append(f"{digest}/{sha256(evidence_path)}")
     installer = artifact_root / "verslot-x86_64-pc-windows-msvc" / "install.ps1"
-    source = Path(os.environ["GITHUB_WORKSPACE"]) / "install.ps1"
+    source = Path(os.environ["GITHUB_WORKSPACE"]) / "scripts" / "install.ps1"
     if installer.read_bytes() != source.read_bytes():
         raise RuntimeError("Installer does not match the tagged source")
     files[installer.name] = installer

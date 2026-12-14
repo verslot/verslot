@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
 # Load the installer's private functions without executing its entry point.
-$installer = Join-Path $PSScriptRoot '../../install.ps1'
+$installer = Join-Path $PSScriptRoot '../../scripts/install.ps1'
 $tokens = $null
 $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($installer, [ref]$tokens, [ref]$parseErrors)

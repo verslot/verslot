@@ -74,7 +74,8 @@ class ReleaseDraftTests(unittest.TestCase):
 
         self.changelog = scratch / "CHANGELOG.md"
         self.changelog.write_text(CHANGELOG, encoding="utf-8")
-        self.installer_source = scratch / "install.ps1"
+        self.installer_source = scratch / "scripts" / "install.ps1"
+        self.installer_source.parent.mkdir()
         self.installer_source.write_bytes(b"# tagged installer\n")
         artifact_root = scratch / "verslot-artifacts"
         for target, extension in {
