@@ -1,31 +1,35 @@
 # Verslot
 
-Verslot is a tool version manager for Node.js, pnpm and Yarn, written in Rust.
+Verslot manages Node.js, pnpm and Yarn versions on Windows, macOS and Linux.
 
-Download Verslot from [GitHub Releases](https://github.com/verslot/verslot/releases).
+## Installation
+
+Windows x64, in your current PowerShell session:
+
+```powershell
+irm https://github.com/verslot/verslot/releases/latest/download/install.ps1 | iex
+```
+
+On macOS or Linux, download the matching archive and `.sha256` file from
+[GitHub Releases](https://github.com/verslot/verslot/releases), verify the checksum,
+extract the archive and run `./verslot setup`. Prepend `$HOME/.verslot/shims` to `PATH`.
 
 ## Quick start
 
 ```text
 verslot install node@24
 verslot use node@24
+node --version
 ```
 
-Installing a tool automatically creates its command shims. Put
-`%LOCALAPPDATA%\verslot\shims` (Windows) or `$HOME/.verslot/shims` (macOS/Linux)
-first on `PATH`, then run `node --version` to check the selection.
-Use `yarn@<version>` in the same commands to manage Yarn, which
-requires Node.js on `PATH`. Use `pnpm@<version>` to manage official standalone
-pnpm 10.x–12.x releases, which run independently of the selected Node.js.
-See [pnpm support](docs/pnpm.md) for availability and project-version behavior.
+Use the same commands with `pnpm@<version>` or `yarn@<version>`.
+Yarn requires Node.js on `PATH`.
 
-Run `verslot --help` for commands or `verslot doctor` to diagnose selections and
-PATH.
+## Help
 
-Run `verslot self update` from the installed Verslot executable to update to the
-latest official stable release. It preserves installed tools, selections,
-configuration and PATH, and never downgrades. External copies and unsupported
-installations require a manual or package-manager upgrade. If Windows reports
-pending cleanup, close related processes and rerun `verslot setup`.
+Use `verslot --help` for commands, `verslot doctor` for diagnostics,
+and `verslot self update` to update Verslot.
+
+[Windows installation](docs/windows-installation.md) · [pnpm support](docs/pnpm.md)
 
 [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/verslot/verslot/issues) · [MIT License](LICENSE)

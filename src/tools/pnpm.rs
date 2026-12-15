@@ -9,8 +9,8 @@ use ureq::Agent;
 use crate::distribution::ArchiveFormat;
 use crate::download::{self, ARCHIVE_LIMIT, GithubResource};
 use crate::installation::{real_directory, regular_file};
-use crate::progress::Progress;
 use crate::target::{Target, Tool, Version};
+use crate::terminal::progress::Progress;
 
 const RELEASES: &str = "https://api.github.com/repos/pnpm/pnpm/releases";
 const DOWNLOADS: &str = "https://github.com/pnpm/pnpm/releases/download";

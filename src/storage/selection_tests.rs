@@ -1,6 +1,6 @@
 use super::*;
 use crate::distribution::NodeDistribution;
-use crate::mutation::acquire_lock;
+use crate::storage::mutation::acquire_lock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(super) fn assert_other_processes_are_busy(base: &Path) {
@@ -36,8 +36,8 @@ fn mutations_during_switch_child() {
         storage.select(&second).unwrap_err().to_string(),
         storage.read_selected(Tool::Node).unwrap_err().to_string(),
         storage.clear_selection(Tool::Node).unwrap_err().to_string(),
-        crate::install::install(&first.into()).unwrap_err(),
-        crate::uninstall::uninstall(&first).unwrap_err(),
+        crate::commands::install::install(&first.into()).unwrap_err(),
+        crate::commands::uninstall::uninstall(&first).unwrap_err(),
     ] {
         assert!(error.contains("storage is busy"), "{error}");
     }

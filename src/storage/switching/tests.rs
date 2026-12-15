@@ -23,10 +23,10 @@ fn yarn_readback_failure_restores_only_yarn_selection() {
         let archive = root.join(format!("fixture-{}.tgz", target.version));
         fs::write(
             &archive,
-            crate::yarn::tests::archive_fixture(target.version),
+            crate::tools::yarn::tests::archive_fixture(target.version),
         )
         .unwrap();
-        crate::yarn::extract_archive(
+        crate::tools::yarn::extract_archive(
             root,
             &archive,
             &root.join("installs/yarn").join(target.version.to_string()),

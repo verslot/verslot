@@ -5,14 +5,16 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use serde_json::{Value, json};
 
+use crate::commands::setup;
 use crate::installation::{real_directory, regular_file};
-use crate::mutation::{
+use crate::shim::executable_name;
+use crate::storage::mutation::{
     StorageLock, acquire_exclusive_lock, allocate_operation, is_link, remove_operation,
 };
-use crate::shim::executable_name;
-use crate::{download, logger, output, setup, storage::Storage};
+use crate::terminal::{logger, output};
+use crate::{download, storage::Storage};
 
-mod release;
+pub(crate) mod release;
 
 const MARKER: &str = ".verslot-self-update";
 const MARKER_CONTENT: &str = "verslot-self-update-v1\n";

@@ -3,10 +3,10 @@ use std::io;
 use std::path::Path;
 
 use crate::installation::{real_directory, validate_installation};
-use crate::mutation::{acquire_lock, allocate_operation, remove_operation};
-use crate::progress::Progress;
 use crate::storage::Storage;
+use crate::storage::mutation::{acquire_lock, allocate_operation, remove_operation};
 use crate::target::Target;
+use crate::terminal::progress::Progress;
 
 pub(crate) fn uninstall(target: &Target) -> Result<String, String> {
     let storage = Storage::from_env().map_err(|error| format!("uninstall {target}: {error}"))?;

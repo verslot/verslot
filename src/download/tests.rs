@@ -371,7 +371,8 @@ fn download_reports_stages_in_order_without_changing_the_digest() {
         },
     );
     let directory = OperationDirectory::new();
-    let mut progress = crate::progress::Progress::plain(SharedOutput(Arc::clone(&output)));
+    let mut progress =
+        crate::terminal::progress::Progress::plain(SharedOutput(Arc::clone(&output)));
     let digest = download_distribution_with_progress(
         &local_agent(),
         &local_distribution(&url),

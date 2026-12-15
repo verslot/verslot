@@ -212,6 +212,66 @@ impl Fixture {
 }
 
 #[test]
+fn bootstrap_setup_keeps_an_equal_owned_generation_and_preserves_user_state() {
+    let fixture = Fixture::new();
+    fixture
+        .manager()
+        .args(["setup", "--no-downgrade"])
+        .assert()
+        .success();
+    fixture.assert_shim_commands(&["verslot"]);
+    fixture.seed("22.0.0");
+    fixture.select("22.0.0");
+    let settings = fixture.root.join("config.toml");
+    fs::write(&settings, "preserve settings").unwrap();
+
+    fixture
+        .manager()
+        .args(["setup", "--no-downgrade"])
+        .assert()
+        .success();
+    fixture.assert_shim_commands(&["verslot"]);
+    assert_eq!(fs::read_to_string(settings).unwrap(), "preserve settings");
+    assert!(fixture.root.join("installs/node/22.0.0").is_dir());
+    fixture
+        .manager()
+        .arg("current")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("node@22.0.0"));
+    fixture.finish();
+}
+
+#[test]
+fn bootstrap_setup_obeys_the_mutation_lock_and_rejects_unknown_files() {
+    let fixture = Fixture::new();
+    fixture.setup();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.root.join(".mutation.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    fixture
+        .manager()
+        .args(["setup", "--no-downgrade"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("busy"));
+    drop(lock);
+    let unknown = fixture.root.join("shims/unknown");
+    fs::write(&unknown, "preserve me").unwrap();
+    fixture
+        .manager()
+        .args(["setup", "--no-downgrade"])
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("unknown entry"));
+    assert_eq!(fs::read_to_string(unknown).unwrap(), "preserve me");
+    fixture.finish();
+}
+
+#[test]
 fn setup_synchronizes_shims_with_installed_tools() {
     let fixture = Fixture::new();
     fixture.setup();

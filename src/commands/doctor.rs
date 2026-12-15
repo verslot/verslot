@@ -5,11 +5,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::installation::regular_file;
-use crate::logger;
-use crate::output::format_path_for_display as display_path;
 use crate::shim;
 use crate::storage::Storage;
 use crate::target::{Target, Tool, Version};
+use crate::terminal::logger;
+use crate::terminal::output::format_path_for_display as display_path;
 
 mod paths;
 

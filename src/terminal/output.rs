@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use crate::logger::{self, Symbol};
 use crate::target::Target;
+use crate::terminal::logger::{self, Symbol};
 
 pub(crate) fn format_path_for_display(path: &Path) -> String {
     let display = path.display().to_string();

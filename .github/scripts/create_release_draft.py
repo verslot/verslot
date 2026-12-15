@@ -56,7 +56,6 @@ def sha256(path):
 
 def read_release_artifacts(artifact_root, tag, commit):
     files = {}
-    build_evidence = {}
     artifact_digests = []
     for target, extension in TARGETS.items():
         directory = artifact_root / f"verslot-{target}"
@@ -77,9 +76,14 @@ def read_release_artifacts(artifact_root, tag, commit):
 
         files[archive.name] = archive
         files[checksum.name] = checksum
-        build_evidence[target] = evidence.rstrip()
         artifact_digests.append(f"{digest}/{sha256(evidence_path)}")
-    return files, build_evidence, artifact_digests
+    installer = artifact_root / "verslot-x86_64-pc-windows-msvc" / "install.ps1"
+    source = Path(os.environ["GITHUB_WORKSPACE"]) / "scripts" / "install.ps1"
+    if installer.read_bytes() != source.read_bytes():
+        raise RuntimeError("Installer does not match the tagged source")
+    files[installer.name] = installer
+    artifact_digests.append(sha256(installer))
+    return files, artifact_digests
 
 
 def find_successful_tagged_ci(tag, commit):
@@ -121,7 +125,7 @@ def read_release_changes(changelog_path, tag):
     return changes
 
 
-def write_release_notes(path, tag, commit, changes, ci_url, run_marker, build_evidence):
+def write_release_notes(path, tag, commit, changes, ci_url, run_marker):
     repository_url = (
         f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
     )
@@ -136,40 +140,7 @@ def write_release_notes(path, tag, commit, changes, ci_url, run_marker, build_ev
         f"Release build: {repository_url}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
         run_marker,
         "",
-        "## Installation",
-        "",
-        "1. Download the archive for your platform and its matching `.sha256` file from this release.",
-        (
-            "2. Compare the digest in the `.sha256` file with `Get-FileHash <archive> -Algorithm SHA256` on Windows, "
-            "`shasum -a 256 <archive>` on macOS, or `sha256sum <archive>` on Linux."
-        ),
-        (
-            r"3. Extract the archive into a directory you can keep. From that directory, run `.\verslot.exe setup`"
-            " in PowerShell or `./verslot setup` on macOS or Linux."
-        ),
-        "4. Prepend the shim directory printed by `setup` to `PATH` and run `verslot --version`.",
-        "",
-        "## Build environments and runtime dependencies",
     ]
-    for target, evidence in build_evidence.items():
-        notes.extend(
-            [
-                "",
-                f"<details><summary>{target}</summary>",
-                "",
-                "```text",
-                evidence,
-                "```",
-                "</details>",
-            ]
-        )
-    notes.extend(
-        [
-            "",
-            "Record the independently tested environments before publishing this draft.",
-            "",
-        ]
-    )
     path.write_text("\n".join(notes), encoding="utf-8", newline="\n")
 
 
@@ -191,7 +162,7 @@ def create_release_draft():
         raise RuntimeError("Expected the tagged commit SHA")
 
     runner_temp = Path(os.environ["RUNNER_TEMP"])
-    files, evidence, digests = read_release_artifacts(
+    files, digests = read_release_artifacts(
         runner_temp / "verslot-artifacts", tag, commit
     )
     ci_url = find_successful_tagged_ci(tag, commit)
@@ -200,7 +171,7 @@ def create_release_draft():
     )
     run_marker = f"<!-- verslot-release-run:{os.environ['GITHUB_RUN_ID']} {' '.join(digests)} -->"
     notes_path = runner_temp / "verslot-release-notes.md"
-    write_release_notes(notes_path, tag, commit, changes, ci_url, run_marker, evidence)
+    write_release_notes(notes_path, tag, commit, changes, ci_url, run_marker)
 
     release = find_release(tag)
     if release is None:
@@ -271,7 +242,7 @@ def create_release_draft():
         or len(names) != len(files)
         or set(names) != files.keys()
     ):
-        raise RuntimeError("The draft does not contain the expected six assets")
+        raise RuntimeError("The draft does not contain the expected release assets")
     print(f"Draft Release {tag} is ready for manual review.")
 
 

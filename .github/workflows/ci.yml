@@ -102,6 +102,16 @@ jobs:
       - name: Test
         run: cargo test --locked --all
 
+      - name: Test PowerShell installer (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .github/scripts/test_windows_installer.ps1 -Executable (Resolve-Path target/debug/verslot.exe)
+
+      - name: Test PowerShell installer (PowerShell 7)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .github/scripts/test_windows_installer.ps1 -Executable (Resolve-Path target/debug/verslot.exe)
+
   # Verify installation progress in a native Unix PTY and with redirected stderr.
   terminal-acceptance:
     strategy:

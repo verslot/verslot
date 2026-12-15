@@ -76,7 +76,7 @@ pub(super) struct WindowsJunction {
 impl WindowsJunction {
     pub(super) fn inspect(path: &Path) -> io::Result<Self> {
         let metadata = std::fs::symlink_metadata(path)?;
-        if !crate::mutation::is_link(&metadata) {
+        if !crate::storage::mutation::is_link(&metadata) {
             return Err(io::Error::other(format!(
                 "expected junction at {}",
                 path.display()
@@ -130,7 +130,7 @@ impl WindowsJunction {
         let metadata = std::fs::symlink_metadata(path)?;
         if self.volume != information.volume_serial_number()
             || self.index != information.file_index()
-            || crate::mutation::is_link(&metadata)
+            || crate::storage::mutation::is_link(&metadata)
             || !metadata.is_dir()
         {
             return Err(io::Error::other(format!(

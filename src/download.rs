@@ -11,8 +11,8 @@ use ureq::unversioned::transport::{
 use ureq::{Agent, Body, Error, Timeout};
 
 use crate::distribution::NodeDistribution;
-use crate::progress::Progress;
 use crate::target::Version;
+use crate::terminal::progress::Progress;
 
 const CHECKSUM_LIMIT: u64 = 1024 * 1024;
 pub(crate) const ARCHIVE_LIMIT: u64 = 512 * 1024 * 1024;

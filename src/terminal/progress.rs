@@ -3,8 +3,8 @@ use std::time::{Duration, Instant};
 
 use indicatif::{DecimalBytes, ProgressBar, ProgressDrawTarget, ProgressStyle};
 
-use crate::logger;
 use crate::target::Target;
+use crate::terminal::logger;
 
 const DOT_TICKS: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏", " "];
 const RESOLUTION_DELAY: Duration = Duration::from_millis(200);
@@ -638,7 +638,7 @@ mod tests {
             command
                 .args([
                     "--exact",
-                    "progress::tests::terminal_colors_respect_output_and_environment",
+                    "terminal::progress::tests::terminal_colors_respect_output_and_environment",
                     "--nocapture",
                 ])
                 .env(CASE_VARIABLE, expected.to_string())

@@ -4,11 +4,11 @@ use std::{fmt, str::FromStr};
 
 use ureq::Agent;
 
-use crate::distribution::NodePlatform;
 use crate::download;
-use crate::logger;
-use crate::progress::Progress;
 use crate::target::{Target, Tool, Version};
+use crate::terminal::logger;
+use crate::terminal::progress::Progress;
+use crate::tools::node::NodePlatform;
 
 const INDEX_URL: &str = "https://nodejs.org/dist/index.tab";
 const INDEX_LIMIT: u64 = 4 * 1024 * 1024;
@@ -89,7 +89,7 @@ pub(crate) fn list(query: &RemoteQuery) -> Result<(), String> {
         let mut progress = Progress::stderr();
         progress.stage("Fetching versions");
         let result = if matches!(query, RemoteQuery::PnpmLatest) {
-            crate::pnpm::latest_version().map(|version| vec![version])
+            crate::tools::pnpm::latest_version().map(|version| vec![version])
         } else {
             available_versions_for(tool)
         };
@@ -120,10 +120,10 @@ pub(crate) fn list(query: &RemoteQuery) -> Result<(), String> {
 
 pub(crate) fn available_versions_for(tool: Tool) -> Result<Vec<Version>, String> {
     if tool == Tool::Yarn {
-        return crate::yarn::available_versions();
+        return crate::tools::yarn::available_versions();
     }
     if tool == Tool::Pnpm {
-        return crate::pnpm::catalog::catalog_versions();
+        return crate::tools::pnpm::catalog::catalog_versions();
     }
     fetch_versions(
         &RemoteQuery::All(Tool::Node),

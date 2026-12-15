@@ -50,7 +50,7 @@ pub(super) fn current_target() -> Result<&'static str, String> {
     target_for(std::env::consts::OS, std::env::consts::ARCH, environment)
 }
 
-pub(super) fn version_parts(version: &str) -> Result<[u32; 3], String> {
+pub(crate) fn version_parts(version: &str) -> Result<[u32; 3], String> {
     let invalid = || format!("unsupported stable version: {version:?}");
     let parts: Vec<_> = version.split('.').collect();
     if parts.len() != 3

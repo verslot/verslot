@@ -154,6 +154,16 @@ fn prepared_update_refreshes_hard_link_and_copy_layouts_and_preserves_user_state
             .stdout("v22.0.0\n");
         fixture.shim("verslot").arg("setup").assert().success();
         assert!(!prepared.operation.exists());
+        let receipt = fs::read(fixture.root.join("shims/.verslot-shims")).unwrap();
+        fixture
+            .manager()
+            .args(["setup", "--no-downgrade"])
+            .assert()
+            .success();
+        assert_eq!(
+            fs::read(fixture.root.join("shims/.verslot-shims")).unwrap(),
+            receipt
+        );
         assert_eq!(
             fs::read(fixture.root.join("config.json")).unwrap(),
             b"preserve configuration"

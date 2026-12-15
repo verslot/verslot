@@ -8,7 +8,7 @@ struct Fixture(PathBuf);
 
 fn assert_shim_commands(root: &Path, commands: &[&str]) {
     let directory = root.join("shims");
-    crate::setup::validate_owned_directory(root, &directory, false).unwrap();
+    crate::commands::setup::validate_owned_directory(root, &directory, false).unwrap();
     let mut actual: Vec<_> = fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
@@ -34,7 +34,7 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
     ] {
         let fixture = Fixture::new();
         let target: Target = format!("pnpm@{expected}").parse().unwrap();
-        let bytes = crate::pnpm::tests::archive_fixture(target.version);
+        let bytes = crate::tools::pnpm::tests::archive_fixture(target.version);
         let other = fixture.0.join("installs/node/12.2.9");
         fs::create_dir_all(&other).unwrap();
         fs::write(other.join("keep"), b"other tool").unwrap();
@@ -88,7 +88,7 @@ fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading
             &installed,
             &mut Progress::Silent,
             |version, archive, _| {
-                fs::write(archive, crate::pnpm::tests::archive_fixture(version)).unwrap();
+                fs::write(archive, crate::tools::pnpm::tests::archive_fixture(version)).unwrap();
                 Ok("a".repeat(64))
             },
             remove_operation,
@@ -131,7 +131,7 @@ fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
     for (input, expected) in [("yarn@1", "1.22.22"), ("yarn@4.9", "4.9.2")] {
         let fixture = Fixture::new();
         let target: Target = format!("yarn@{expected}").parse().unwrap();
-        let bytes = crate::yarn::tests::archive_fixture(target.version);
+        let bytes = crate::tools::yarn::tests::archive_fixture(target.version);
         let result = install_requested_with_progress(
             &fixture.0,
             &input.parse().unwrap(),
@@ -472,7 +472,7 @@ fn progress_install_extracts_real_archive_and_preserves_final_result() {
     let result = install_with_progress(
         &fixture.0,
         &target,
-        &mut crate::progress::Progress::plain(&mut output),
+        &mut crate::terminal::progress::Progress::plain(&mut output),
         |version, archive, progress| {
             crate::download::tests::download_fixture(version, &bytes, archive, progress, false)
         },
@@ -883,7 +883,7 @@ fn storage_locks_release_while_descriptor_copies_are_open() {
     let inherited_writer = writer.file().try_clone().unwrap();
     drop(writer);
 
-    let reader = crate::mutation::acquire_read_lock(&fixture.0)
+    let reader = crate::storage::mutation::acquire_read_lock(&fixture.0)
         .unwrap()
         .unwrap();
     let inherited_reader = reader.file().try_clone().unwrap();
@@ -955,7 +955,7 @@ fn process_lock_is_released_after_exit_or_termination() {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "install::tests::process_lock_holder",
+                "commands::install::tests::process_lock_holder",
                 "--nocapture",
             ])
             .env("VERSLOT_TEST_LOCK_ROOT", &fixture.0)
@@ -977,7 +977,7 @@ fn process_lock_is_released_after_exit_or_termination() {
             line.clear();
         }
         assert!(acquire_lock(&fixture.0).is_err());
-        assert!(crate::mutation::acquire_read_lock(&fixture.0).is_err());
+        assert!(crate::storage::mutation::acquire_read_lock(&fixture.0).is_err());
         if terminate {
             child.kill().unwrap();
         } else {
@@ -985,7 +985,7 @@ fn process_lock_is_released_after_exit_or_termination() {
         }
         child.wait().unwrap();
         assert!(
-            crate::mutation::acquire_read_lock(&fixture.0)
+            crate::storage::mutation::acquire_read_lock(&fixture.0)
                 .unwrap()
                 .is_some()
         );
@@ -1343,13 +1343,13 @@ fn offline_workflow_child() {
     );
     assert_eq!(fs::read(npm).unwrap(), b"offline fixture");
     assert_eq!(
-        crate::uninstall::uninstall(&target).unwrap(),
+        crate::commands::uninstall::uninstall(&target).unwrap(),
         "uninstalled node@22.0.0"
     );
     assert!(crate::inventory::list_installed().unwrap().is_empty());
     assert!(!installation.exists());
     assert!(
-        crate::uninstall::uninstall(&target)
+        crate::commands::uninstall::uninstall(&target)
             .unwrap_err()
             .contains("not installed")
     );
@@ -1364,7 +1364,7 @@ fn offline_install_list_duplicate_uninstall_workflow_is_isolated() {
     let result = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "install::tests::offline_workflow_child",
+            "commands::install::tests::offline_workflow_child",
             "--nocapture",
         ])
         .env("VERSLOT_TEST_WORKFLOW_ROOT", &fixture.0)
@@ -1453,12 +1453,12 @@ fn offline_install_switch_query_uninstall_child() {
         Some(second.version)
     );
     assert!(
-        crate::uninstall::uninstall(&second)
+        crate::commands::uninstall::uninstall(&second)
             .unwrap_err()
             .contains("cannot uninstall current version")
     );
     assert_eq!(
-        crate::uninstall::uninstall(&first).unwrap(),
+        crate::commands::uninstall::uninstall(&first).unwrap(),
         "uninstalled node@22.0.0"
     );
     assert_eq!(crate::inventory::list_installed().unwrap(), vec![second]);
@@ -1501,7 +1501,7 @@ fn offline_install_switch_query_uninstall_workflow_is_isolated() {
     let result = Command::new(std::env::current_exe().unwrap())
         .args([
             "--exact",
-            "install::tests::offline_install_switch_query_uninstall_child",
+            "commands::install::tests::offline_install_switch_query_uninstall_child",
             "--nocapture",
         ])
         .env("VERSLOT_TEST_SELECTION_WORKFLOW_ROOT", &fixture.0)

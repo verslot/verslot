@@ -10,8 +10,8 @@ use ureq::Agent;
 
 use crate::download::{self, ARCHIVE_LIMIT};
 use crate::installation::{real_directory, regular_file};
-use crate::progress::Progress;
 use crate::target::{Target, Tool, Version};
+use crate::terminal::progress::Progress;
 
 const REGISTRY: &str = "https://registry.npmjs.org";
 const INDEX_LIMIT: u64 = 16 * 1024 * 1024;

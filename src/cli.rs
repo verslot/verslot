@@ -1,12 +1,16 @@
+mod dispatch;
+
+pub use dispatch::run;
+
 use std::ffi::OsStr;
 
 use clap::{CommandFactory, Parser, Subcommand};
 
-use crate::logger::{self, Symbol};
 use crate::remote::RemoteQuery;
 use crate::target::{Target, Tool, VersionRequest};
+use crate::terminal::logger::{self, Symbol};
 
-pub(crate) fn parse() -> Cli {
+fn parse() -> Cli {
     match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
@@ -68,7 +72,11 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Create or refresh the unified command entry points.
-    Setup,
+    Setup {
+        /// Preserve an equal or newer owned installation during bootstrap.
+        #[arg(long, hide = true)]
+        no_downgrade: bool,
+    },
     /// Manage the Verslot installation.
     #[command(name = "self")]
     SelfManage {

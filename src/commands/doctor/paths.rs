@@ -3,8 +3,8 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::output::format_path_for_display as display_path;
 use crate::shim;
+use crate::terminal::output::format_path_for_display as display_path;
 
 pub(super) fn contains_directory(path: Option<&OsStr>, expected: &Path) -> io::Result<bool> {
     let Some(path) = path else {
