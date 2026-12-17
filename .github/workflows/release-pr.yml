@@ -1,0 +1,47 @@
+name: Maintain release PR
+
+on:
+  # Fork merges need the App secret. Only run trusted main, never the PR head.
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  workflow_call:
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  maintain:
+    if: >-
+      github.event.pull_request.merged &&
+      (github.event.pull_request.head.ref != 'release/next' ||
+       github.event_name == 'pull_request')
+    concurrency:
+      group: maintain-release-pr
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          app-id: ${{ vars.RELEASE_APP_CLIENT_ID == '' && vars.RELEASE_APP_ID || '' }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - name: Verify release App
+        if: steps.app.outputs.app-slug != 'verslot-release'
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - name: Reconcile release PR with current main
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ABANDONED_RELEASE_TAG: ${{ vars.ABANDONED_RELEASE_TAG }}
+        run: python3 -B .github/scripts/release_pr.py
+      - if: failure()
+        run: echo 'Inspect the App permissions, release branch and version checks. Retry failed jobs after resolving the reported error.' >> "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,4 @@
-"""Validate release artifacts and create or complete a GitHub Release draft."""
+"""Validate release artifacts and tag, verify and publish a GitHub Release."""
 
 import hashlib
 import json
@@ -86,26 +86,32 @@ def read_release_artifacts(artifact_root, tag, commit):
     return files, artifact_digests
 
 
-def find_successful_tagged_ci(tag, commit):
+def create_git_object(path, **fields):
+    result = subprocess.run(
+        ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/git/{path}",
+         "--input", "-"], input=json.dumps(fields), capture_output=True,
+        encoding="utf-8", check=True,
+    )
+    return json.loads(result.stdout)
+
+
+def ensure_tag(tag, commit):
+    refs = fetch_github_json(f"git/matching-refs/tags/{tag}")
+    if not any(ref["ref"] == f"refs/tags/{tag}" for ref in refs):
+        obj = create_git_object(
+            "tags", tag=tag, message=f"Release {tag}", object=commit, type="commit"
+        )
+        create_git_object("refs", ref=f"refs/tags/{tag}", sha=obj["sha"])
+    verify_tag(tag, commit)
+
+
+def verify_tag(tag, commit):
     remote = fetch_github_json(f"git/ref/tags/{tag}")["object"]
-    if remote["type"] == "tag":
-        remote = fetch_github_json(f"git/tags/{remote['sha']}")["object"]
+    if remote["type"] != "tag":
+        raise RuntimeError("Expected an annotated release tag")
+    remote = fetch_github_json(f"git/tags/{remote['sha']}")["object"]
     if remote["type"] != "commit" or remote["sha"] != commit:
         raise RuntimeError("The remote tag no longer points to the workflow commit")
-
-    runs = fetch_github_json(
-        f"actions/workflows/ci.yml/runs?head_sha={commit}&event=push&per_page=100"
-    )
-    for run in runs["workflow_runs"]:
-        if (
-            run["head_sha"] == commit
-            and run["head_branch"] == "main"
-            and run["event"] == "push"
-            and run["status"] == "completed"
-            and run["conclusion"] == "success"
-        ):
-            return run["html_url"]
-    raise RuntimeError("No successful main CI run was found for the tagged commit")
 
 
 def read_release_changes(changelog_path, tag):
@@ -125,25 +131,6 @@ def read_release_changes(changelog_path, tag):
     return changes
 
 
-def write_release_notes(path, tag, commit, changes, ci_url, run_marker):
-    repository_url = (
-        f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
-    )
-    notes = [
-        f"## Verslot {tag}",
-        "",
-        changes,
-        "",
-        f"Changes: {repository_url}/blob/{commit}/CHANGELOG.md",
-        f"Commit: {commit}",
-        f"CI: {ci_url}",
-        f"Release build: {repository_url}/actions/runs/{os.environ['GITHUB_RUN_ID']}",
-        run_marker,
-        "",
-    ]
-    path.write_text("\n".join(notes), encoding="utf-8", newline="\n")
-
-
 def run_release_command(*arguments, error_message):
     result = subprocess.run(
         ["gh", "release", *arguments, "--repo", os.environ["GITHUB_REPOSITORY"]],
@@ -154,25 +141,33 @@ def run_release_command(*arguments, error_message):
 
 
 def create_release_draft():
-    tag = os.environ.get("GITHUB_REF_NAME", "")
-    commit = os.environ.get("GITHUB_SHA", "")
-    if os.environ.get("GITHUB_REF_TYPE") != "tag" or not re.fullmatch(STABLE_TAG, tag):
-        raise RuntimeError("Expected a stable version tag")
+    tag = "v" + os.environ["RELEASE_VERSION"]
+    previous = os.environ["PREVIOUS_TAG"]
+    commit = os.environ["BUILD_SHA"]
+    if not all(re.fullmatch(STABLE_TAG, value) for value in (tag, previous)):
+        raise RuntimeError("Expected stable versions")
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
-        raise RuntimeError("Expected the tagged commit SHA")
+        raise RuntimeError("Expected the squash commit SHA")
 
     runner_temp = Path(os.environ["RUNNER_TEMP"])
     files, digests = read_release_artifacts(
         runner_temp / "verslot-artifacts", tag, commit
     )
-    ci_url = find_successful_tagged_ci(tag, commit)
     changes = read_release_changes(
         Path(os.environ["GITHUB_WORKSPACE"]) / "CHANGELOG.md", tag
     )
-    run_marker = f"<!-- verslot-release-run:{os.environ['GITHUB_RUN_ID']} {' '.join(digests)} -->"
+    url = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+    run_id = os.environ["GITHUB_RUN_ID"]
+    fingerprint = hashlib.sha256(f"{run_id} {' '.join(digests)}".encode()).hexdigest()
+    marker = f"<!-- verslot-release-run:{fingerprint} -->"
+    notes = f"{changes}\n\nFull Changelog: {url}/compare/{previous}...{tag}\n\n{marker}"
     notes_path = runner_temp / "verslot-release-notes.md"
-    write_release_notes(notes_path, tag, commit, changes, ci_url, run_marker)
-
+    notes_path.write_text(notes, encoding="utf-8", newline="\n")
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+        print(f"## {tag}\n\nCommit: {commit}\n\n[PR checks]({url}/pull/"
+              f"{os.environ['PR_NUMBER']}/checks) · [Build]({url}/actions/runs/{run_id})",
+              file=summary)
+    ensure_tag(tag, commit)
     release = find_release(tag)
     if release is None:
         run_release_command(
@@ -181,7 +176,7 @@ def create_release_draft():
             "--draft",
             "--verify-tag",
             "--title",
-            f"Verslot {tag}",
+            tag,
             "--notes-file",
             notes_path,
             error_message="Could not create the Release draft",
@@ -194,56 +189,60 @@ def create_release_draft():
             if attempt < 9:
                 time.sleep(1)
 
-    if release is None or not release["draft"] or release["tag_name"] != tag:
-        raise RuntimeError("The Release is not a draft for this tag")
-    if run_marker not in (release.get("body") or ""):
-        raise RuntimeError(
-            "The existing draft belongs to different artifacts or a different workflow run"
-        )
+    def verify_metadata(item):
+        if not item or item["tag_name"] != tag or item["name"] != tag or item["prerelease"]:
+            raise RuntimeError("Unexpected Release metadata")
+        if (item.get("body") or "").replace("\r\n", "\n").rstrip() != notes:
+            raise RuntimeError("Release notes differ or belong to different artifacts or a different workflow run")
 
-    existing = {asset["name"] for asset in release["assets"] if asset is not None}
-    if not existing.issubset(files):
-        raise RuntimeError("The draft contains unexpected assets")
-    if existing:
-        with tempfile.TemporaryDirectory(
-            prefix="verslot-existing-assets-", dir=runner_temp
-        ) as download_directory:
-            for name in sorted(existing):
+    verify_metadata(release)
+    existing = {asset["name"] for asset in release["assets"]}
+    if not existing.issubset(files) or len(existing) != len(release["assets"]):
+        raise RuntimeError("Unexpected or duplicate assets")
+    missing = [path for name, path in files.items() if name not in existing]
+    if missing and not release["draft"]:
+        raise RuntimeError("Published Release is missing assets")
+
+    # Verify existing bytes before resuming an upload, then verify all seven
+    # server-side assets before making the draft public.
+    def verify_assets(item):
+        for asset in item["assets"]:
+            name = asset["name"]
+            expected = sha256(files[name])
+            if asset.get("digest"):
+                if asset["digest"] != f"sha256:{expected}":
+                    raise RuntimeError(f"Existing asset differs from this run: {name}")
+                continue
+            with tempfile.TemporaryDirectory(dir=runner_temp) as directory:
                 run_release_command(
-                    "download",
-                    tag,
-                    "--pattern",
-                    name,
-                    "--dir",
-                    download_directory,
+                    "download", tag, "--pattern", name, "--dir", directory,
                     error_message=f"Could not download existing asset {name}",
                 )
-                if sha256(Path(download_directory) / name) != sha256(files[name]):
+                if sha256(Path(directory) / name) != expected:
                     raise RuntimeError(f"Existing asset differs from this run: {name}")
 
-    missing = [path for name, path in files.items() if name not in existing]
     if missing:
-        release = find_release(tag)
-        if release is None or not release["draft"]:
-            raise RuntimeError("The Release is no longer a draft")
+        verify_assets(release)
         run_release_command(
             "upload", tag, *missing, error_message="Could not upload all Release assets"
         )
-
-    release = find_release(tag)
-    names = (
-        [asset["name"] for asset in release["assets"] if asset is not None]
-        if release
-        else []
-    )
-    if (
-        release is None
-        or not release["draft"]
-        or len(names) != len(files)
-        or set(names) != files.keys()
-    ):
-        raise RuntimeError("The draft does not contain the expected release assets")
-    print(f"Draft Release {tag} is ready for manual review.")
+        release = find_release(tag)
+        verify_metadata(release)
+    names = [asset["name"] for asset in release["assets"]]
+    if len(names) != len(files) or set(names) != files.keys():
+        raise RuntimeError("The Release does not contain the expected assets")
+    verify_assets(release)
+    verify_tag(tag, commit)
+    if release["draft"]:
+        run_release_command(
+            "edit", tag, "--draft=false", "--latest",
+            error_message="Could not publish the verified draft",
+        )
+        published = find_release(tag)
+        verify_metadata(published)
+        if published["draft"]:
+            raise RuntimeError("Release is still a draft")
+    print(f"Verified public Release {tag}.")
 
 
 if __name__ == "__main__":

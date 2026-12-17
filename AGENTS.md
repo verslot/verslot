@@ -68,6 +68,15 @@ When adding a dependency, explain:
 3. Why this crate was selected.
 4. Whether a smaller alternative exists.
 
+## GitHub Flow
+
+Use `main` as the only long-lived branch. Start work on a lowercase
+`<type>/<short-description>` branch, e.g. `fix/windows-path`. Reserve
+`release/next` for the release App. Target `main` with a Conventional Commit
+PR title and squash merge after required checks pass. Keep breaking-change
+footers in the squash message. Never manually push release tags or edit the
+generated release PR. Merging that PR authorizes public distribution.
+
 ## Git Commit Convention
 
 All Git commit messages must follow Conventional Commits:
@@ -130,7 +139,7 @@ Examples:
 ## Changelog
 
 Record user-visible changes in Conventional Commits. Leave `CHANGELOG.md` to
-versioned release entries and omit an `Unreleased` section. Add each new
+versioned release entries and omit an `Unreleased` section. The release App adds each new
 version section when preparing a release as described in
 [CONTRIBUTING.md](CONTRIBUTING.md#release-procedure).
 
