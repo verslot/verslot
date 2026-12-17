@@ -141,8 +141,16 @@ try {
         $script:Environment.Value = '%USERPROFILE%\bin;C:\other'
         $sessionPath = 'C:\session-only;' + $env:Path
         $env:Path = $sessionPath
-        Install-Verslot 6>$null
+        $messages = Install-Verslot 6>&1
         $shims = Join-Path $env:LOCALAPPDATA 'verslot\shims'
+        $expected = @(
+            'Checking Verslot 1.2.3...'
+            "Added $shims to user PATH."
+            'verslot 1.2.3 is ready.'
+            ''
+            'Next: verslot install node@24; verslot use node@24'
+        )
+        Assert-Equal ($messages -join "`n") ($expected -join "`n")
         Assert-Equal $script:Environment.Value "$shims;%USERPROFILE%\bin;C:\other"
         Assert-Equal $script:Environment.ReadOptions ([Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
         Assert-Equal $env:Path "$shims;$sessionPath"
@@ -150,6 +158,10 @@ try {
         Assert-Equal $script:MetadataReads 1
         Assert-Equal $script:Notifications 1
         Assert-Equal @(Get-ChildItem $script:Scratch -Directory -Filter 'verslot-install-*').Count 0
+        $messages = Install-Verslot 6>&1
+        $expected[1] = 'User PATH is already configured.'
+        Assert-Equal ($messages -join "`n") ($expected -join "`n")
+        Assert-Equal $script:Environment.Writes 1
     }
     Test-Case 'PATH deduplicates equivalent entries and preserves raw references and value kind' {
         $shims = Join-Path $env:LOCALAPPDATA 'verslot\shims'
