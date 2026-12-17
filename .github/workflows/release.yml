@@ -1,0 +1,70 @@
+name: Publish release
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+# Non-release events must never replace a pending release.
+concurrency:
+  group: ${{ github.event.pull_request.merged && github.head_ref == 'release/next' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'verslot-release[bot]' && 'publish-release' || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event.pull_request.merged &&
+      github.event.pull_request.head.ref == 'release/next' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'verslot-release[bot]'
+    uses: ./.github/workflows/release-build.yml
+    with:
+      sha: ${{ github.event.pull_request.merge_commit_sha }}
+      publishing: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: verslot-*
+          path: ${{ runner.temp }}/verslot-artifacts
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          app-id: ${{ vars.RELEASE_APP_CLIENT_ID == '' && vars.RELEASE_APP_ID || '' }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+      - name: Verify release App
+        if: steps.app.outputs.app-slug != 'verslot-release'
+        run: exit 1
+      - name: Verify artifacts, tag and publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BUILD_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          PREVIOUS_TAG: ${{ needs.build.outputs.previous }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python3 -B .github/scripts/create_release_draft.py
+
+  refresh:
+    needs: publish
+    uses: ./.github/workflows/release-pr.yml
+    secrets:
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+  recovery:
+    if: failure()
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'Check the failed build or publication step. Retry failed jobs on this run for transient failures. Never move a tag or overwrite mismatched assets. See CONTRIBUTING.md for recovery.' >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,6 @@
 """Exercise release preparation against isolated Git repositories."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -119,6 +120,25 @@ class PreReleaseTests(unittest.TestCase):
             ],
             [version],
         )
+
+    def test_json_status_and_idempotence(self):
+        self.fixture()
+        self.assertEqual(json.loads(self.run_release("--json")),
+                         {"status": "no_release", "previous_version": "0.8.0"})
+        self.commit("fix: handle missing files")
+        before = self.snapshot()
+        result = json.loads(self.run_release("--dry-run", "--json"))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(result["status"], "preview")
+        self.assertEqual(result["version"], "0.8.1")
+        self.assertEqual(result["bump"], "patch")
+        self.assertIn("handle missing files", result["release_notes"])
+        result["status"] = "prepared"
+        self.assertEqual(json.loads(self.run_release("--json")), result)
+        before = self.snapshot()
+        result["status"] = "already_prepared"
+        self.assertEqual(json.loads(self.run_release("--json")), result)
+        self.assertEqual(self.snapshot(), before)
 
     def test_preview_apply_and_repeat_preserve_history_dependencies_and_newlines(self):
         self.fixture(newline="\r\n")

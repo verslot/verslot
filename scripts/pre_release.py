@@ -8,7 +8,6 @@ from pathlib import Path
 from bump_version import bump_version, read_cargo_version, replace_cargo_version
 from conventional_commits import determine_release_level, parse_commits
 from git_repository import find_release_baseline, read_commit_messages, read_git_output
-from logger import logger
 from update_changelog import (
     insert_release_section,
     render_release_notes,
@@ -42,7 +41,7 @@ def write_release_files(updates: dict[Path, str], originals: dict[Path, bytes]) 
             path.unlink(missing_ok=True)
 
 
-def prepare_release(repository: Path, dry_run: bool) -> None:
+def prepare_release(repository: Path, dry_run: bool) -> dict[str, str]:
     originals = {}
     for name in ("Cargo.toml", "Cargo.lock", "CHANGELOG.md"):
         path = repository / name
@@ -63,20 +62,23 @@ def prepare_release(repository: Path, dry_run: bool) -> None:
         )
 
     if level == "none":
-        logger.info("No release needed.")
-        return
+        return {"status": "no_release", "previous_version": str(released_version)}
     if read_git_output(repository, "tag", "--list", f"v{target_version}").strip():
         raise ValueError(
             f"Tag v{target_version} already exists outside the release baseline history"
         )
 
     changes = render_release_notes(commits)
+    result = {
+        "previous_version": str(released_version),
+        "version": str(target_version),
+        "bump": level,
+    }
     if project_version == target_version:
         section = verify_prepared_changelog(
             contents["CHANGELOG.md"], target_version, changes
         )
-        logger.info(f"Release v{target_version} is already prepared; no files changed.")
-        return
+        return dict(result, status="already_prepared", release_notes=section)
 
     changelog, section = insert_release_section(
         contents["CHANGELOG.md"], target_version, changes
@@ -91,18 +93,6 @@ def prepare_release(repository: Path, dry_run: bool) -> None:
         repository / "CHANGELOG.md": changelog,
     }
 
-    logger.info(f"\nVersion: {project_version} → {target_version} ({level})")
-    logger.info(f"Baseline: {tag}")
-    logger.info(
-        "\nFiles would be updated: \n  Cargo.toml \n  Cargo.lock \n  CHANGELOG.md"
-    )
-    logger.info("\nRelease notes:")
-    logger.info(f"\n{section}")
-
-    if dry_run:
-        logger.dim("\nDry run complete. No files changed.")
-        return
-    write_release_files(updates, originals)
-
-    logger.info("")
-    logger.success(f"Prepared release v{target_version}")
+    if not dry_run:
+        write_release_files(updates, originals)
+    return dict(result, status="preview" if dry_run else "prepared", release_notes=section)

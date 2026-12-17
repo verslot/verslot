@@ -1,24 +1,20 @@
 name: CI
 
 on:
-  push:
-    branches: [main, dev]
   pull_request:
-    branches: [main, dev]
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
 jobs:
-  # Check commit messages in the pull request's commit range.
   commitlint:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -30,19 +26,37 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts
           @commitlint/cli@21.2.4 @commitlint/config-conventional@21.2.4
 
-      - name: Lint pull request commits
+      - name: Lint squash title and check reserved branch
         env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: >-
-          ./node_modules/.bin/commitlint --config .github/commitlint.config.json
-          --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA" --git-log-args=--no-merges
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [[ "$GITHUB_HEAD_REF" == release/* ]]; then
+            [[ "$GITHUB_HEAD_REF" == release/next && "$HEAD_REPO" == "$GITHUB_REPOSITORY" && "$PR_AUTHOR" == 'verslot-release[bot]' ]] || exit 1
+          fi
+          printf '%s\n' "$PR_TITLE" | ./node_modules/.bin/commitlint --config .github/commitlint.config.json
 
-  # Test local release preparation and GitHub draft release automation.
+  preview:
+    needs: commitlint
+    if: github.head_ref == 'release/next'
+    uses: ./.github/workflows/release-build.yml
+    with:
+      sha: ${{ github.sha }}
+      publishing: false
+      keep-preview: ${{ vars.KEEP_RELEASE_PREVIEW == 'true' }}
+
+  # Keep the existing required check name even when preview is skipped.
   release-draft:
+    needs: preview
+    if: always()
     runs-on: ubuntu-latest
 
     steps:
+      - name: Require a successful preview for release PRs
+        if: github.head_ref == 'release/next' && needs.preview.result != 'success'
+        run: exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -52,8 +66,8 @@ jobs:
           version: "0.13.10"
           python-version: "3.12"
 
-      - name: Test draft Release preparation
-        run: uv run python -B -m unittest discover -s .github/scripts -p test_release_draft.py
+      - name: Test release automation
+        run: uv run python -B -m unittest discover -s .github/scripts -p 'test_release*.py'
 
       - name: Test pre-release preparation
         run: uv run python -B -m unittest discover -s scripts/tests

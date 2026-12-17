@@ -46,9 +46,11 @@ class ReleaseDraftTests(unittest.TestCase):
                 {
                     "RUNNER_TEMP": str(scratch),
                     "GITHUB_WORKSPACE": str(scratch),
-                    "GITHUB_REF_TYPE": "tag",
-                    "GITHUB_REF_NAME": TAG,
-                    "GITHUB_SHA": COMMIT,
+                    "RELEASE_VERSION": TAG[1:],
+                    "PREVIOUS_TAG": "v1.2.2",
+                    "BUILD_SHA": COMMIT,
+                    "PR_NUMBER": "42",
+                    "GITHUB_STEP_SUMMARY": str(scratch / "summary"),
                     "GITHUB_API_URL": "https://api.github.test",
                     "GITHUB_SERVER_URL": "https://github.test",
                     "GITHUB_REPOSITORY": "verslot/verslot",
@@ -58,7 +60,6 @@ class ReleaseDraftTests(unittest.TestCase):
             )
         )
         self.remote_commit = COMMIT
-        self.ci_conclusion = "success"
         self.release = None
         self.asset_bytes = {}
         self.calls = []
@@ -103,26 +104,12 @@ class ReleaseDraftTests(unittest.TestCase):
         self.installer.write_bytes(self.installer_source.read_bytes())
 
     def github_response(self, path):
+        if path == f"git/matching-refs/tags/{TAG}":
+            return [{"ref": f"refs/tags/{TAG}"}]
         if path == f"git/ref/tags/{TAG}":
             return {"object": {"type": "tag", "sha": TAG_OBJECT}}
         if path == f"git/tags/{TAG_OBJECT}":
             return {"object": {"type": "commit", "sha": self.remote_commit}}
-        if (
-            path
-            == f"actions/workflows/ci.yml/runs?head_sha={COMMIT}&event=push&per_page=100"
-        ):
-            return {
-                "workflow_runs": [
-                    {
-                        "head_sha": COMMIT,
-                        "head_branch": "main",
-                        "event": "push",
-                        "status": "completed",
-                        "conclusion": self.ci_conclusion,
-                        "html_url": "https://github.test/ci/1",
-                    }
-                ]
-            }
         if path == "releases?per_page=100&page=1":
             if self.release is None:
                 return []
@@ -144,7 +131,10 @@ class ReleaseDraftTests(unittest.TestCase):
             notes = Path(command[command.index("--notes-file") + 1]).read_text(
                 encoding="utf-8"
             )
-            self.release = {"tag_name": TAG, "draft": True, "body": notes, "assets": []}
+            self.release = {
+                "tag_name": TAG, "name": command[command.index("--title") + 1],
+                "draft": True, "prerelease": False, "body": notes, "assets": [],
+            }
         elif action == "upload":
             if self.release is None:
                 self.fail("Expected a Release draft before uploading assets")
@@ -156,6 +146,11 @@ class ReleaseDraftTests(unittest.TestCase):
                 self.release["assets"].append({"name": asset.name})
                 if self.uploads_before_failure is not None:
                     self.uploads_before_failure -= 1
+        elif action == "edit":
+            self.assertIn("--draft=false", command)
+            self.assertIn("--latest", command)
+            self.assertEqual(len(self.release["assets"]), 7)
+            self.release["draft"] = False
         elif action == "download":
             name = command[command.index("--pattern") + 1]
             directory = Path(command[command.index("--dir") + 1])
@@ -185,13 +180,9 @@ class ReleaseDraftTests(unittest.TestCase):
             draft.create_release_draft()
         self.assertEqual(self.calls, [])
 
-    def test_requires_the_tagged_commit_and_successful_main_ci(self):
+    def test_requires_the_tagged_commit(self):
         self.remote_commit = "c" * 40
         with self.assertRaisesRegex(RuntimeError, "remote tag no longer points"):
-            draft.create_release_draft()
-        self.remote_commit = COMMIT
-        self.ci_conclusion = "failure"
-        with self.assertRaisesRegex(RuntimeError, "No successful main CI run"):
             draft.create_release_draft()
         self.assertEqual(self.calls, [])
 
@@ -224,11 +215,11 @@ class ReleaseDraftTests(unittest.TestCase):
         notes = self.release["body"]
         self.assertIn("### Fixed\n\n- Preserve shim paths.", notes)
         self.assertNotRegex(notes, "Future change|Other release|Previous release")
-        self.assertIn(f"Commit: {COMMIT}", notes)
-        self.assertIn("CI: https://github.test/ci/1", notes)
-        self.assertIn(
-            "Release build: https://github.test/verslot/verslot/actions/runs/12345", notes
-        )
+        self.assertIn("/compare/v1.2.2...v1.2.3", notes)
+        self.assertNotIn(COMMIT, notes)
+        summary = Path(os.environ["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8")
+        self.assertIn(COMMIT, summary)
+        self.assertIn("/pull/42/checks", summary)
         self.assertNotIn("## Installation", notes)
         self.assertNotIn("## Build environments and runtime dependencies", notes)
         self.assertNotIn("<details>", notes)
@@ -244,21 +235,19 @@ class ReleaseDraftTests(unittest.TestCase):
         self.evidence.write_bytes(original_evidence)
 
         draft.create_release_draft()
-        self.assertTrue(self.release["draft"])
+        self.assertFalse(self.release["draft"])
         self.assertEqual(len(self.release["assets"]), 7)
         self.assertEqual(self.asset_bytes["install.ps1"], self.installer_source.read_bytes())
         self.assertEqual(self.calls.count("create"), 1)
-        self.assertEqual(self.calls.count("download"), 2)
+        self.assertEqual(self.calls.count("download"), 9)
 
     def test_preserves_published_release_and_existing_assets(self):
         draft.create_release_draft()
         if self.release is None:
             self.fail("Expected a Release draft after creation")
-        self.release["draft"] = False
         calls = self.calls.copy()
-        with self.assertRaisesRegex(RuntimeError, "not a draft"):
-            draft.create_release_draft()
-        self.assertEqual(self.calls, calls)
+        draft.create_release_draft()
+        self.assertEqual(self.calls[len(calls):], ["download"] * 7)
 
         self.release["draft"] = True
         self.asset_bytes[self.release["assets"][0]["name"]] = b"different"
@@ -281,3 +270,28 @@ class ReleaseDraftTests(unittest.TestCase):
         self.uploads_before_failure = None
         with self.assertRaisesRegex(RuntimeError, "different artifacts"):
             draft.create_release_draft()
+
+    def test_create_annotated_tag_and_ref(self):
+        with patch.object(draft, "fetch_github_json", side_effect=[
+            [], {"object": {"type": "tag", "sha": TAG_OBJECT}},
+            {"object": {"type": "commit", "sha": COMMIT}},
+        ]), patch.object(draft, "create_git_object", return_value={"sha": TAG_OBJECT}) as create:
+            draft.ensure_tag(TAG, COMMIT)
+        self.assertEqual(create.call_count, 2)
+        self.assertEqual(create.call_args_list[0].kwargs["object"], COMMIT)
+        create.assert_called_with("refs", ref=f"refs/tags/{TAG}", sha=TAG_OBJECT)
+
+    def test_corrupted_upload_stays_private(self):
+        original = self.github_cli
+
+        def corrupt(command, *, check):
+            result = original(command, check=check)
+            if command[2] == "upload":
+                self.release["assets"][0]["digest"] = "sha256:invalid"
+            return result
+
+        with patch.object(draft.subprocess, "run", side_effect=corrupt):
+            with self.assertRaisesRegex(RuntimeError, "Existing asset differs"):
+                draft.create_release_draft()
+        self.assertTrue(self.release["draft"])
+        self.assertNotIn("edit", self.calls)
