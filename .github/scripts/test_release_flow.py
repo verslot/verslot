@@ -18,6 +18,19 @@ EMAIL = "123+verslot-release[bot]@users.noreply.github.com"
 REPO = "verslot/verslot"
 
 
+class ReleaseTriggerTests(unittest.TestCase):
+    def test_maintenance_runs_on_main_and_after_publication(self):
+        workflows = ROOT / ".github" / "workflows"
+        workflow = (workflows / "release-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("  push:\n    branches: [main]\n", workflow)
+        self.assertIn("  workflow_call:", workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertNotIn("github.event.pull_request", workflow)
+        self.assertIn("ref: refs/heads/main", workflow)
+        publish = (workflows / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("needs: publish\n    uses: ./.github/workflows/release-pr.yml", publish)
+
+
 class ReleaseFlowTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -72,6 +85,12 @@ class ReleaseFlowTests(unittest.TestCase):
         self.git("commit", "--allow-empty", "-m", "fix: another")
         with self.assertRaisesRegex(ValueError, "three release files"):
             self.check(publishing=True)
+
+    def test_release_merge_before_tag_defers_preparation(self):
+        with patch.object(pr, "find_release", return_value={"draft": False}), \
+                patch.object(pr, "update") as update:
+            pr.main()
+            update.assert_not_called()
 
     def test_update_one_pr_then_close_when_no_release_needed(self):
         head = self.git("rev-parse", "HEAD")
