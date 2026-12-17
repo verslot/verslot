@@ -132,7 +132,12 @@ namespace VerslotInstaller {
             $key.Dispose()
         }
         $env:Path = Add-VerslotPath $env:Path $Directory
-        if ($changed) { Send-VerslotEnvironmentChange }
+        if ($changed) {
+            Write-Host "Added $Directory to user PATH."
+            Send-VerslotEnvironmentChange
+        } else {
+            Write-Host 'User PATH is already configured.'
+        }
     }
 
     function Show-VerslotConflicts([string]$Directory) {
@@ -197,7 +202,8 @@ namespace VerslotInstaller {
             $null = Invoke-VerslotExecutable $installed '--help'
             Set-VerslotPath $directory
             Show-VerslotConflicts $directory
-            Write-Host "$version is ready at $directory"
+            Write-Host "$version is ready."
+            Write-Host ''
             Write-Host 'Next: verslot install node@24; verslot use node@24'
         } catch {
             throw "Verslot installation failed: $($_.Exception.Message)"

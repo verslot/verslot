@@ -61,26 +61,6 @@ PR checks cover Windows, macOS and Linux. The final squash commit gets a
 separate release build. See its Actions summary for the commit, PR checks
 and build links. Historical M5 evidence does not replace new verification.
 
-### Task shortcuts
-
-Install [Just](https://just.systems/) once with `uv tool install rust-just`
-or `cargo install just --locked`. On Windows the task runner uses PowerShell
-7.5+ (`pwsh`) to pass CLI arguments safely. Just is optional. The commands
-above and below still work directly.
-
-Run `just` to list tasks for your platform. Use `just --show <task>` to see
-the definition or `just --dry-run <task>` to preview the commands.
-
-| Task | Purpose |
-| --- | --- |
-| `just run install --help` | Run the local CLI with arguments |
-| `just check` | Run the four required Rust checks in order |
-| `just test-scripts` | Run Python maintenance and workflow tests |
-| `just test-installer` | Build and test the installer offline on Windows |
-| `just test-terminal` | Exercise terminal progress on Linux and macOS |
-| `just release-preview` | Calculate the next version and preview release notes |
-| `just pre-release` | Write the version and changelog changes locally |
-
 ## Versions
 
 Determine the next version from user-visible changes since the latest
