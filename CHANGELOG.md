@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.1 — 2026-12-17
+
+### Bug Fixes
+
+- **windows** report user PATH changes during installation (#60)
+
 ## v0.10.0 — 2026-12-17
 
 ### Features
