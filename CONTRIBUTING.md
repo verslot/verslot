@@ -125,9 +125,10 @@ single JSON object. `no_release` includes `previous_version`. Other results
 
 ## Release procedure
 
-1. After an ordinary PR merges, `release-pr.yml` reconciles the latest trusted
-   main checkout with the published baseline. It runs on the base repository
-   even for fork merges. Never check out an untrusted PR head with App secrets.
+1. On pushes to protected `main`, including merges from forks, `release-pr.yml`
+   checks the latest main checkout against the published baseline. A release
+   merge defers preparation until publication catches up. Never check out an
+   untrusted PR head with App secrets.
    The App maintains one commit on `release/next` and one PR labeled `release`.
    It verifies ownership, paths and parentage before a lease-protected push.
    Closing the PR defers preparation until the next main change. If a release
