@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.0 — 2026-12-17
+
+### Features
+
+- **windows** add PowerShell installer
+
 ## v0.9.0 — 2026-12-10
 
 ### Features

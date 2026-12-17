@@ -1,5 +1,3 @@
-set windows-shell := ["pwsh", "-NoProfile", "-CommandWithArgs"]
-
 [private]
 default:
     @just --list --unsorted
@@ -22,7 +20,7 @@ run *args:
 [positional-arguments]
 [windows]
 run *args:
-    @param($recipe) cargo run -- @args
+    @param($recipe) cargo run -- @args  # Like "$@", @args preserves argument boundaries.
 
 # Format Rust sources in place
 fmt:
@@ -70,3 +68,7 @@ release-preview:
 # Update Cargo.toml, Cargo.lock and CHANGELOG.md locally
 pre-release:
     uv run scripts/main.py pre-release
+
+# Keep this after the recipes so Zed doesn't highlight every command as PowerShell.
+[windows]
+set shell := ["pwsh", "-NoProfile", "-CommandWithArgs"]
