@@ -1,7 +1,19 @@
 # Run in the current PowerShell session: irm <official release>/install.ps1 | iex
 & {
     $ErrorActionPreference = 'Stop'
+    $ProgressPreference = 'SilentlyContinue'
     Set-StrictMode -Version 2
+
+    function Format-VerslotStatus([string]$Message, [bool]$Terminal, [switch]$Failure) {
+        # Match the CLI prefix while keeping this script ASCII for Windows PowerShell.
+        $symbol = if ($Failure) { [char]0x2718 } else { [char]0x2714 }
+        if ($Terminal -and !$env:NO_COLOR -and $env:TERM -cne 'dumb') {
+            $code = if ($Failure) { 31 } else { 32 }
+            $esc = [char]27
+            return "$esc[${code}m$symbol $esc[0m $Message"
+        }
+        return "$symbol  $Message"
+    }
 
     function Get-VerslotRelease {
         $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/verslot/verslot/releases/latest' -Headers @{ 'User-Agent' = 'Verslot installer' } -TimeoutSec 60
@@ -133,10 +145,8 @@ namespace VerslotInstaller {
         }
         $env:Path = Add-VerslotPath $env:Path $Directory
         if ($changed) {
-            Write-Host "Added $Directory to user PATH."
+            Write-Host '   Added Verslot to PATH.'
             Send-VerslotEnvironmentChange
-        } else {
-            Write-Host 'User PATH is already configured.'
         }
     }
 
@@ -158,7 +168,7 @@ namespace VerslotInstaller {
         }
     }
 
-    function Install-Verslot {
+    function Get-VerslotInstallDirectory {
         $architecture = $env:PROCESSOR_ARCHITEW6432
         if (!$architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
         if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or $architecture -ine 'AMD64') {
@@ -169,12 +179,18 @@ namespace VerslotInstaller {
         }
         $directory = Join-Path $env:LOCALAPPDATA 'verslot\shims'
         if ($directory.Contains(';')) { throw 'The installation path cannot contain a semicolon because it must be added to PATH.' }
+        return $directory
+    }
+
+    function Install-Verslot {
+        $ansi = $Host.UI.PSObject.Properties['SupportsVirtualTerminal'] -and $Host.UI.SupportsVirtualTerminal
         $work = $null
         $tls = [Net.ServicePointManager]::SecurityProtocol
         try {
+            $directory = Get-VerslotInstallDirectory
             [Net.ServicePointManager]::SecurityProtocol = $tls -bor [Net.SecurityProtocolType]::Tls12
             $release = Get-VerslotRelease
-            Write-Host "Checking Verslot $($release.Version)..."
+            Write-Host '   Installing Verslot...'
             $work = Join-Path ([IO.Path]::GetTempPath()) ("verslot-install-" + [Guid]::NewGuid().ToString('N'))
             $null = [IO.Directory]::CreateDirectory($work)
             $archive = Join-Path $work 'release.zip'
@@ -196,17 +212,16 @@ namespace VerslotInstaller {
             $null = Invoke-VerslotExecutable $executable 'setup --no-downgrade'
             $installed = Join-Path $directory 'verslot.exe'
             $version = Invoke-VerslotExecutable $installed '--version'
-            if ($version -cnotmatch '\Averslot ((0|[1-9][0-9]*)\.){2}(0|[1-9][0-9]*)\z') {
+            if ($version -cnotmatch '\Averslot (?<Version>((0|[1-9][0-9]*)\.){2}(0|[1-9][0-9]*))\z') {
                 throw 'Cannot verify the installed Verslot version.'
             }
+            $installedVersion = $Matches.Version
             $null = Invoke-VerslotExecutable $installed '--help'
             Set-VerslotPath $directory
             Show-VerslotConflicts $directory
-            Write-Host "$version is ready."
-            Write-Host ''
-            Write-Host 'Next: verslot install node@24; verslot use node@24'
+            Write-Host (Format-VerslotStatus "Verslot $installedVersion is ready" ($ansi -and ![Console]::IsOutputRedirected))
         } catch {
-            throw "Verslot installation failed: $($_.Exception.Message)"
+            throw (Format-VerslotStatus "Installation failed: $($_.Exception.Message)" ($ansi -and ![Console]::IsErrorRedirected) -Failure)
         } finally {
             [Net.ServicePointManager]::SecurityProtocol = $tls
             if ($work) {

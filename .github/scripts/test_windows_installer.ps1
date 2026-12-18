@@ -125,7 +125,7 @@ function Test-Case([string]$Name, [ScriptBlock]$Action) {
 
 $script:OriginalPath = $env:Path
 $savedEnvironment = @{}
-foreach ($name in @('LOCALAPPDATA', 'TEMP', 'TMP', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_ARCHITEW6432', 'VERSLOT_TEST_VERSION')) {
+foreach ($name in @('LOCALAPPDATA', 'TEMP', 'TMP', 'PROCESSOR_ARCHITECTURE', 'PROCESSOR_ARCHITEW6432', 'VERSLOT_TEST_VERSION', 'NO_COLOR', 'TERM')) {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
 }
 $target = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../target'))
@@ -137,6 +137,34 @@ $script:Archive = Join-Path $script:Scratch 'fixture.zip'
 $script:Passed = 0
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 try {
+    Test-Case 'status symbols follow CLI colors and terminal settings' {
+        $env:NO_COLOR = $null
+        $env:TERM = 'xterm'
+        $esc = [char]27
+        Assert-Equal (Format-VerslotStatus 'ok' $true) "$esc[32m$([char]0x2714) $esc[0m ok"
+        Assert-Equal (Format-VerslotStatus 'failed' $true -Failure) "$esc[31m$([char]0x2718) $esc[0m failed"
+        Assert-Equal (Format-VerslotStatus 'ok' $false) "$([char]0x2714)  ok"
+        $env:TERM = 'dumb'
+        Assert-Equal (Format-VerslotStatus 'ok' $true) "$([char]0x2714)  ok"
+        $env:TERM = 'xterm'
+        $env:NO_COLOR = '1'
+        Assert-Equal (Format-VerslotStatus 'failed' $true -Failure) "$([char]0x2718)  failed"
+    }
+    $env:NO_COLOR = '1'
+    Test-Case 'installer suppresses web progress only inside its script block' {
+        $ProgressPreference = 'Continue'
+        function Invoke-RestMethod {
+            Assert-Equal $ProgressPreference 'SilentlyContinue'
+            throw 'fixture request failed'
+        }
+        $failed = $false
+        try { . $installer } catch {
+            if ($_.Exception.Message -notmatch 'fixture request failed') { throw }
+            $failed = $true
+        }
+        Assert-Equal $failed $true
+        Assert-Equal $ProgressPreference 'Continue'
+    }
     Test-Case 'complete offline installation configures both PATH scopes' {
         $script:Environment.Value = '%USERPROFILE%\bin;C:\other'
         $sessionPath = 'C:\session-only;' + $env:Path
@@ -144,11 +172,9 @@ try {
         $messages = Install-Verslot 6>&1
         $shims = Join-Path $env:LOCALAPPDATA 'verslot\shims'
         $expected = @(
-            'Checking Verslot 1.2.3...'
-            "Added $shims to user PATH."
-            'verslot 1.2.3 is ready.'
-            ''
-            'Next: verslot install node@24; verslot use node@24'
+            '   Installing Verslot...'
+            '   Added Verslot to PATH.'
+            "$([char]0x2714)  Verslot 1.2.3 is ready"
         )
         Assert-Equal ($messages -join "`n") ($expected -join "`n")
         Assert-Equal $script:Environment.Value "$shims;%USERPROFILE%\bin;C:\other"
@@ -159,8 +185,8 @@ try {
         Assert-Equal $script:Notifications 1
         Assert-Equal @(Get-ChildItem $script:Scratch -Directory -Filter 'verslot-install-*').Count 0
         $messages = Install-Verslot 6>&1
-        $expected[1] = 'User PATH is already configured.'
-        Assert-Equal ($messages -join "`n") ($expected -join "`n")
+        $repeatExpected = $expected -cne '   Added Verslot to PATH.'
+        Assert-Equal ($messages -join "`n") ($repeatExpected -join "`n")
         Assert-Equal $script:Environment.Writes 1
     }
     Test-Case 'PATH deduplicates equivalent entries and preserves raw references and value kind' {
@@ -213,7 +239,7 @@ try {
     }
     Test-Case 'download and extraction failures preserve PATH and clean temporary files' {
         $script:DownloadFailure = $true
-        Assert-PreparationFails 'download failure'
+        Assert-PreparationFails "^$([char]0x2718)  Installation failed: fixture download failure$"
         $script:DownloadFailure = $false
         [IO.File]::WriteAllText($script:Archive, 'not a ZIP')
         $script:Checksum = (Get-FileHash $script:Archive -Algorithm SHA256).Hash + '  ' + $script:ReleaseName
