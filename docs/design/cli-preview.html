@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Verslot · 终端设计对比</title>
+<title>Verslot · Terminal preview</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f6f6f3;color:#242727;font:14px system-ui,"Microsoft Yahei",sans-serif;--line:#dedfda;--muted:#696e71;--accent:#cc4824}
@@ -15,13 +15,13 @@ header{height:66px;padding:0 2.4vw;border-bottom:1px solid var(--line);backgroun
 b{font:750 23px Arial;letter-spacing:-1px}
 header span{border-left:1px solid var(--line);padding-left:16px;margin-left:6px;color:var(--muted)}
 small,footer,.meta{color:var(--muted);font-size:12px}
-.shell{display:grid;grid-template-columns:218px minmax(0,1fr);max-width:1900px;margin:auto}
+.shell{display:grid;grid-template-columns:244px minmax(0,1fr);max-width:1900px;margin:auto}
 aside{border-right:1px solid var(--line);min-height:calc(100vh - 66px);padding:22px 14px;background:#fbfbf9}
 aside p{font-size:12px;letter-spacing:1px;color:var(--muted);margin:20px 12px 8px}
 aside p:first-child{margin-top:5px}
 aside button{width:100%;display:flex;align-items:center;text-align:left;gap:10px;padding:11px 12px;margin:2px 0;font-size:13px}
 aside button[aria-pressed=true]{background:#fee9df;color:#ad3819;font-weight:650}
-i{display:inline-block;width:7px;height:7px;border-radius:100%;background:#9ba3ac}
+i{flex-shrink:0;display:inline-block;width:7px;height:7px;border-radius:100%;background:#9ba3ac}
 i.ok{background:#34976e}i.warn{background:#e79c2c}i.err{background:#d95d58}
 main{padding:26px clamp(16px,2.35vw,42px);min-width:0}
 h1{font-size:24px;letter-spacing:-.6px;margin:0 0 7px}
@@ -35,7 +35,6 @@ h1{font-size:24px;letter-spacing:-.6px;margin:0 0 7px}
 #grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 18px;margin:23px 0}
 article{min-width:0;display:flex;flex-direction:column}
 .label{margin-bottom:9px;font-size:14px;font-weight:650}
-.index{font:600 12px ui-monospace,Consolas,monospace;color:var(--accent);margin-right:9px}
 .label small{font-weight:400;margin-left:10px}
 .actions{gap:2px}
 .actions button{padding:5px 7px;color:#646966;font-size:12px;display:flex;align-items:center}
@@ -49,170 +48,242 @@ pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.57 "Cascadi
 .mono pre span{color:inherit;font-style:normal}
 footer{border-top:1px solid var(--line);padding:16px 0;line-height:1.7;flex-wrap:wrap}
 #grid.single{grid-template-columns:1fr}
-.single pre{font-size:15px}
 .single .term{min-height:360px;padding:26px}
 #grid.fixed{grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--box)),1fr))}
 .fixed article{max-width:var(--box)}
 @media(max-width:1150px){.shell{grid-template-columns:185px minmax(0,1fr)}aside{padding:18px 7px}.term{padding:14px}pre{font-size:12px}.label small{display:none}}
 @media(max-width:950px){#grid{grid-template-columns:1fr}}
-@media(max-width:700px){.shell{display:block}aside{min-height:0;display:flex;overflow:auto;padding:9px;border-bottom:1px solid var(--line)}aside p,header small{display:none}aside button{width:auto;white-space:nowrap}main{padding-top:18px}.tools{gap:6px}header{height:54px;padding:0 15px}h1{font-size:21px}.single .term{padding:13px}.single pre{font-size:13px}}
+@media(max-width:700px){.shell{display:block}aside{min-height:0;display:flex;overflow:auto;padding:9px;border-bottom:1px solid var(--line)}aside p,header small{display:none}aside button{width:auto;white-space:nowrap}main{padding-top:18px}.tools{gap:6px}header{height:54px;padding:0 15px}h1{font-size:21px}.single .term{padding:13px}}
+
+@media(max-width:700px){#mode{flex-wrap:wrap}#mode button{padding:5px 7px}}
+#settings{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+#settings label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+pre{font-size:var(--size,14px)}
+.line{display:block;min-height:1.57em;padding-left:3ch;text-indent:-3ch}
+#note{color:var(--muted);line-height:1.65}
+@media(min-width:701px){aside{position:sticky;top:0;height:100vh;overflow:auto}}
 </style>
-<header><div><svg width="31" height="31" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#ec5a31"/><path d="M6 9h5l6 13-2 4h-1zm10 8 4-8h6l-7 14z" fill="white"/></svg><b>Verslot</b><span>终端设计对比</span></div><small>CLI DESIGN LAB　 /　 Windows</small></header>
+<header><div><svg width="31" height="31" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#ec5a31"/><path d="M6 9h5l6 13-2 4h-1zm10 8 4-8h6l-7 14z" fill="white"/></svg><b>Verslot</b><span>Terminal preview</span></div><small>CLI DESIGN / PREVIEW</small></header>
 <div class="shell">
-<aside id="nav" aria-label="场景"></aside>
+<aside id="nav" aria-label="Scenarios"></aside>
 <main>
 <div class="bar"><div><h1 id="title"></h1><div class="meta" id="meta"></div></div>
-<div class="tools">
-<div class="group"><button id="dark">深色</button><button id="light">浅色</button></div>
-<button class="toggle" id="mono">无颜色</button>
-<select id="width" aria-label="终端宽度"><option value="">自适应宽度</option><option value="40">40 列</option><option value="80">80 列</option><option value="120">120 列</option></select>
+<div class="group" id="mode">
+<button data-view="design">Design</button><button data-view="baseline">Current CLI</button><button data-view="both">Compare</button>
 </div></div>
+<div class="tools" id="settings">
+<label>Output<select id="stream"><option value="all">All</option><option>stdout</option><option>stderr</option></select></label>
+<label>Paths<select id="platform"><option>Windows</option><option>Unix</option></select></label>
+<label>Font size<select id="size"><option>12</option><option selected>14</option><option>16</option><option>18</option></select></label>
+<div class="group"><button id="dark">Dark</button><button id="light">Light</button></div>
+<button class="toggle" id="mono">No color</button>
+<select id="width" aria-label="Terminal width"><option value="">Auto width</option><option value="40">40 columns</option><option value="80">80 columns</option><option value="120">120 columns</option></select>
+</div>
 <div id="grid"></div>
-<footer><span>当前版按源码与示例重现，A–C 为设计提案。仅模拟终端显示，不执行命令。</span><span>← → 切换场景　 Esc 返回对比</span></footer>
+<p id="note"></p>
+<footer><span>Offline preview. Current CLI output is simulated from source. Rust snapshots are not connected yet. <a href="cli.md">Design guide</a></span><span>← → Browse scenarios · Esc Compare</span></footer>
 </main></div>
 <script>
 const $=id=>document.getElementById(id)
-const target='node@16.20.2', path='C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe'
+const target='node@16.20.2'
+const root='C:\\Users\\admin\\AppData\\Local\\verslot'
+const path=root+'\\.shims-previous\\verslot.exe'
 const installed='Installed '+target
+// Stable fragment, navigation group, title, invocation, output kind, text and optional hint.
 const scenes=[
-['安装与配置','安装成功，清理受阻','install '+target,'warn',installed],
-[null,'安装成功','install '+target,'ok',installed],
-[null,'重复安装','install '+target,'info','Already installed '+target],
-[null,'配置命令入口','setup','ok','Configured shims at '+path.split('.shims')[0]+'shims','Put this directory first on PATH, then open a new terminal.'],
-['版本切换','选中版本','use '+target,'ok','Selected '+target],
-[null,'已选中该版本','use '+target,'info','Already selected '+target],
-[null,'取消选择','unuse node','ok','Unselected node'],
-[null,'版本未安装','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
-['查询','已安装列表','list','list'],
-[null,'空列表','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
-[null,'当前版本','current','data',target+'\nyarn@4.9.2'],
-[null,'尚未选择','current','info','No tools selected.'],
-['卸载与执行','卸载选中版本','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
-[null,'卸载成功','uninstall '+target,'ok','Uninstalled '+target],
-[null,'未选择 Node.js','node -v','err','No Node.js version selected.','Run `verslot use node@<version>` to select an installed version.']
-]
-const styles=[['00','当前版本','现有终端输出'],['A','轻量','弱化细节，突出操作建议'],['B','操作优先','先看下一步，再看原因'],['C','层级','分支与操作提示']]
-let scene=0,focusStyle=-1
+['install-warning','Install & setup','Cleanup pending','install '+target,'warn',installed],
+['install',null,'Install successful','install '+target,'ok',installed],
+['install-existing',null,'Already installed','install '+target,'info','Already installed '+target],
+['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
+['use','Version selection','Select version','use '+target,'ok','Selected '+target],
+['use-existing',null,'Already selected','use '+target,'info','Already selected '+target],
+['unuse',null,'Clear selection','unuse node','ok','Unselected node'],
+['use-missing',null,'Version not installed','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
+['list','Inventory','Installed versions','list','list'],
+['list-empty',null,'Empty list','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
+['current',null,'Current versions','current','data',target+'\nyarn@4.9.2'],
+['current-empty',null,'No selection','current','info','No tools selected.'],
+['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
+['uninstall',null,'Uninstall successful','uninstall '+target,'ok','Uninstalled '+target],
+['shim-missing',null,'No Node.js selected','node -v','err','No Node.js version selected.','Run `verslot use node@<version>` to select an installed version.'],
+['remote','Remote & maintenance','Remote versions (sample)','list-remote node','remote','v16.20.2\nv16.20.1\nv16.20.0'],
+['doctor',null,'Health check passed','doctor','ok','No issues found.'],
+['self-update',null,'Up to date','self update','info','Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)'],
+['symbols','Components','Status & emphasis','','symbols'],
+['table',null,'Table & markers','','list'],
+['progress',null,'Install progress','install node@18','progress','Preparing node@18']
+].map(([id,group,title,cmd,type,msg,tip])=>({id,group,title,cmd,type,msg,tip}))
+
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 const paint=(c,s)=>'<span class="'+c+'">'+esc(s)+'</span>'
 const hint=s=>esc(s).replace(/`([^`]+)`/g,'<span class="cmd">$1</span>')
 const indent=s=>'   '+s.replaceAll('\n','\n   ')
-function inventory(k,currentOnly=false){
+function inventory(design,currentOnly=false){
  const rows=[['node','16.20.2',true],['node','18.18.0',false],['yarn','4.9.2',true]]
- if(!k)return indent(paint('head','Tool  Version')+'\n'+rows.map(([tool,v,on])=>paint('cmd',tool)+'  '+paint(on?'ok':'dim',v)).join('\n'))
- if(k===1){
-  const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))+4
-  const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
-  const header=paint('inventory-head','Tool'.padEnd(toolWidth)+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Current'))
-  const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
-  const lines=visible.map(([tool,version,selected])=>{
-   const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'   ●'):version
-   return paint('cmd',tool.padEnd(toolWidth))+value
-  })
-  return indent([header,...lines].join('\n'))
- }
- if(k===2)return [true,false].map(selected=>paint(selected?'ok':'dim',selected?'Selected':'Also installed')+'\n'+rows.filter(([, ,on])=>on===selected).map(([t,v])=>'  '+t+'@'+v).join('\n')).join('\n\n')
- return 'node\n'+paint('dim','├─ ')+paint('ok','16.20.2  ← selected')+'\n'+paint('dim','└─ ')+'18.18.0\nyarn\n'+paint('dim','└─ ')+paint('ok','4.9.2   ← selected')
-}
-function actionView(command,type,msg,tip){
- const next=cmd=>paint('cmd','→ '+cmd)
- const done=paint('ok','[ok] ')+esc(msg)
- if(type==='warn')return [
-  done,paint('warn','[!] Old shim cleanup pending'),'',
-  'Close related processes and check file permissions.',
-  'Then run the installed copy of Verslot:',
-  next('verslot setup'),'',
-  paint('dim','Access denied (os error 5)\n'+path)
- ].join('\n')
- if(type==='data')return paint('ok','Selected')+'\n'+msg.split('\n').map(t=>'  '+t).join('\n')
- const result=type==='ok'?done:(type==='err'?paint('err','[error] '):paint('cmd','[info] '))+esc(msg)
- if(command==='setup')return result+'\n\n'+tip
- if(command.startsWith('uninstall ')&&type==='err')
-  return result+'\n\nSelect another version or clear the selection first:\n'+next('verslot unuse node')
- if(tip)return result+'\n\n'+next(tip.match(/`([^`]+)`/)?.[1]??tip)
- if(command.startsWith('install '))return result+'\n\nTo select this version:\n'+next('verslot use '+target)
- if(command==='current')return result+'\n\n'+next('verslot list')
- return result
-}
-function render(k){
- const [,,,type,msg,tip]=scenes[scene]
- if(type==='list')return inventory(k)
- const success=paint('ok','✔')+'  '+esc(msg)
- if(!k){
-  if(type==='warn')return indent('warning: previous shim cleanup is pending at '+path+' (拒绝访问。 (os error 5)).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.')+'\n'+success
-  let body=esc(msg)+(tip?'\n'+esc(tip):'')
-  if(type==='err')return paint('err','✘')+'  '+paint('err','error:')+' '+body.replaceAll('\n','\n   ')
-  return type==='ok'?success+(tip?'\n   '+esc(tip):''):indent(body)
- }
- if(k===2)return actionView(scenes[scene][2],type,msg,tip)
- if(type==='data')return k===1?inventory(k,true):'node '+paint('dim','→ ')+paint('ok','16.20.2')+'\nyarn '+paint('dim','→ ')+paint('ok','4.9.2')
- const warn=type==='warn',color=type==='info'?'cmd':type
- const name={warn:'warning',ok:'success',info:'info',err:'error'}[type]
- const icon={warn:'⚠',ok:'✔',info:'○',err:'✘'}[type]
- const title=warn?'Could not remove an old shim':esc(msg)
- const reason='Access denied (os error 5)'
- const advice=warn?'Close related processes and check permissions.\nRun `verslot setup` from the installed executable.':tip
- const detail=paint('dim',path)
- if(k===1){
-  const summary=title.replace(/^Already (installed|selected) (.+)$/,'$2 is already $1')
-  const lines=warn?[success,'']:[]
-  lines.push(paint(color,icon)+'  '+summary)
-  if(warn)lines.push(indent(paint('dim',reason)),indent(detail))
-  const steps=warn?['Close related processes and check file permissions.',
-                    'Run `verslot setup` from the installed executable.']:tip?[tip]:[]
-  if(steps.length)lines.push('',...steps.map(step=>indent(hint(step))))
-  return lines.join('\n')
- }
- const branch=paint('dim','   ├─ '),last=paint('dim','   └─ ')
- return (warn?paint('ok','✓ ')+msg+'\n':'')+paint(color,'◆ '+name.toUpperCase())+'  '+title+(warn?'\n'+branch+reason+'\n'+branch+detail:'')+(advice?'\n'+last+hint(advice).replaceAll('\n','\n      '):'')
-}
-const nav=$('nav'),grid=$('grid')
-scenes.forEach(([group,title,,type],i)=>{
- if(group){let p=document.createElement('p');p.textContent=group;nav.append(p)}
- let b=document.createElement('button');b.innerHTML='<i class="'+type+'"></i>'+title;b.onclick=()=>{scene=i;draw()};nav.append(b)
-})
-function draw(){
- const [,title,cmd,type]=scenes[scene]
- $('title').textContent=title
- $('meta').innerHTML='<i class="'+type+'"></i> '+({ok:'成功',err:'失败',warn:'成功，有警告'}[type]||'正常返回')+'　·　exit '+(type==='err'?1:0)+'　·　'+(type==='err'?'stderr':type==='warn'?'stdout + stderr':'stdout')
- ;[...nav.querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',i===scene))
- const width=$('width').value
- grid.className=(focusStyle>=0?'single ':'')+(width?'fixed':'')
- grid.style.setProperty('--box',((focusStyle>=0?9:7.8)*Number(width)+60)+'px')
- grid.replaceChildren()
- styles.forEach(([id,name,desc],k)=>{
-  if(focusStyle>=0&&focusStyle!==k)return
-  const a=document.createElement('article')
-  a.innerHTML='<div class="label"><div><span class="index">'+id+'</span>'+name+'<small>'+desc+'</small></div><div class="actions"><button>复制</button><button>'+(focusStyle<0?'放大 ↗':'返回对比')+'</button></div></div><div class="term"><pre><span class="prompt">'+paint('ok','❯ ')+(cmd==='node -v'?cmd:'verslot '+cmd)+'</span><span class="out">'+render(k)+'</span></pre></div>'
-  if(k){
-   const out=a.querySelector('.out')
-   out.innerHTML=out.innerHTML.split('\n').map(line=>{
-    const pad=k===2?2:k===3?6:3
-    return '<span style="display:block;min-height:1.57em;padding-left:'+pad+'ch;text-indent:-'+pad+'ch">'+line+'</span>'
-   }).join('')
-  }
-  if(width)a.querySelector('pre').style.width=width+'ch'
-  const [copy,zoom]=a.querySelectorAll('button')
-  copy.onclick=async()=>{const out=a.querySelector('.out');try{await navigator.clipboard.writeText(out.innerText);copy.textContent='已复制'}catch{const r=document.createRange();r.selectNodeContents(out);getSelection().removeAllRanges();getSelection().addRange(r);copy.textContent='请按 Ctrl+C'}setTimeout(()=>copy.textContent='复制',1700)}
-  zoom.onclick=()=>{focusStyle=focusStyle<0?k:-1;draw()}
-  grid.append(a)
+ if(!design)return indent(paint('head','Tool  Version')+'\n'+rows.map(([tool,v,on])=>paint('cmd',tool)+'  '+paint(on?'ok':'dim',v)).join('\n'))
+ const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))+4
+ const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
+ const header=paint('inventory-head','Tool'.padEnd(toolWidth)+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Current'))
+ const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
+ const lines=visible.map(([tool,version,selected])=>{
+  const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'   ●'):version
+  return paint('cmd',tool.padEnd(toolWidth))+value
  })
+ return indent([header,...lines].join('\n'))
 }
+
+const status={ok:paint('ok','✔'),info:paint('cmd','○'),warn:paint('warn','⚠'),err:paint('err','✘')}
+function render(item,design,stream){
+ const {id,type,tip}=item
+ let msg=item.msg
+ if(id==='setup'){
+  const directory=$('platform').value==='Unix'?'/home/admin/.verslot/shims':root+'\\shims'
+  msg='Configured shims at '+directory
+ }
+ if(type==='symbols')return [
+  status.ok+'  '+installed,
+  status.info+'  '+target+' is already installed',
+  status.warn+'  Could not remove an old shim',
+  status.err+'  '+target+' is not installed',
+  '',indent(paint('dim','Access denied (os error 5)')),
+  indent(hint('Run `verslot install '+target+'` first.'))
+ ].join('\n')
+ if(type==='progress')return paint('cmd','⠋')+'  '+msg
+ if(type==='remote')return indent(msg)
+ if(type==='list')return inventory(design)
+ if(type==='data')return design?inventory(true,true):indent(msg)
+ const success=status.ok+'  '+esc(msg)
+ if(type==='warn'){
+  const warning=design?[
+   status.warn+'  Could not remove an old shim',
+   indent(paint('dim','Access denied (os error 5)')),
+   indent(paint('dim',path)),'',
+   indent('Close related processes and check file permissions.'),
+   indent(hint('Run `verslot setup` from the installed executable.'))
+  ].join('\n'):indent('warning: previous shim cleanup is pending at '+path+' (Access is denied. (os error 5)).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.')
+  if(stream==='stdout')return success
+  if(stream==='stderr')return warning
+  return design?success+'\n\n'+warning:warning+'\n'+success
+ }
+ if(!design){
+  const body=esc(msg)+(tip?'\n'+esc(tip):'')
+  if(type==='err')return status.err+'  '+paint('err','error:')+' '+body.replaceAll('\n','\n   ')
+  if(id==='doctor')return indent(body)
+  return type==='ok'||id==='self-update'?success+(tip?'\n   '+esc(tip):''):indent(body)
+ }
+ if(id==='self-update')msg='Verslot v0.10.1 is up to date'
+ if(id==='doctor')msg='No issues found'
+ const summary=msg.replace(/^Already (installed|selected) (.+)$/,'$2 is already $1')
+ return status[type]+'  '+esc(summary)+(tip?'\n\n'+indent(hint(tip)):'')
+}
+
+const nav=$('nav'),grid=$('grid')
+let view='design'
+const active=()=>scenes.find(s=>s.id===location.hash.slice(1))||scenes[0]
+for(const item of scenes){
+ if(item.group){
+  const heading=document.createElement('p')
+  heading.textContent=item.group
+  nav.append(heading)
+ }
+ const button=document.createElement('button')
+ button.innerHTML='<i class="'+item.type+'"></i>'+item.title
+ button.dataset.id=item.id
+ button.onclick=()=>location.hash=item.id
+ nav.append(button)
+}
+
+function card(item,design,stream){
+ const article=document.createElement('article')
+ const heading=design?'Design':'Current CLI · Simulated'
+ article.innerHTML='<div class="label">'+heading+'<div class="actions"><button>Copy output</button></div></div><div class="term"><pre></pre></div>'
+ const pre=article.querySelector('pre')
+ if(item.cmd){
+  const command=item.cmd==='node -v'?item.cmd:'verslot '+item.cmd
+  pre.innerHTML='<span class="prompt">'+paint('ok','❯ ')+esc(command)+'</span>'
+ }
+ const output=document.createElement('span')
+ output.className='out'
+ const lines=render(item,design,stream).split('\n')
+ output.innerHTML=lines.map(line=>'<span class="line">'+line+'</span>').join('')
+ pre.append(output)
+ if($('width').value)pre.style.width=$('width').value+'ch'
+ const copy=article.querySelector('button')
+ copy.onclick=async()=>{
+  const text=Array.from(output.children,line=>line.textContent).join('\n')
+  try{
+   await navigator.clipboard.writeText(text)
+   copy.textContent='Copied'
+  }catch{
+   const range=document.createRange()
+   range.selectNodeContents(output)
+   getSelection().removeAllRanges()
+   getSelection().addRange(range)
+   copy.textContent='Copy manually'
+  }
+  setTimeout(()=>copy.textContent='Copy output',1700)
+ }
+ grid.append(article)
+}
+
+function draw(){
+ const item=active()
+ const {id,title,type,cmd}=item
+ const component=!cmd
+ const mode=component?'design':view
+ const stream=type==='warn'?'stdout + stderr':type==='err'||type==='progress'?'stderr':'stdout'
+ const result=type==='progress'?'Running':type==='err'?'Failed · exit 1':type==='warn'?'Success with warning · exit 0':'Success · exit 0'
+ $('title').textContent=title
+ $('meta').textContent=component?'Component sample':result+' · '+stream
+ $('stream').disabled=type!=='warn'
+ if(type!=='warn')$('stream').value='all'
+ $('platform').disabled=id!=='setup'
+ if(id!=='setup')$('platform').value='Windows'
+ for(const button of nav.querySelectorAll('button'))button.setAttribute('aria-pressed',button.dataset.id===id)
+ for(const button of $('mode').children){
+  button.disabled=component&&button.dataset.view!=='design'
+  button.setAttribute('aria-pressed',button.dataset.view===mode)
+ }
+ const width=$('width').value
+ grid.className=(mode==='both'?'':'single ')+(width?'fixed':'')
+ grid.style.setProperty('--size',$('size').value+'px')
+ grid.style.setProperty('--box',(0.62*Number(width)*Number($('size').value)+64)+'px')
+ grid.replaceChildren()
+ if(mode!=='baseline')card(item,true,$('stream').value)
+ if(mode!=='design')card(item,false,$('stream').value)
+ $('note').textContent={
+  'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
+  setup:'Switch between Windows and Unix paths to check how long paths wrap.',
+  list:'The dot in the Current column marks the selected version even with color disabled.',
+  current:'Only selected versions appear here, so the Current column is omitted.',
+  progress:'This is a static frame. Check animation speed, cursor movement and refresh behavior in a real terminal.',
+  symbols:'These samples illustrate the design. Select a command scenario to see them in context.'
+ }[id]||''
+}
+for(const button of $('mode').children)button.onclick=()=>{view=button.dataset.view;draw()}
+for(const select of document.querySelectorAll('select'))select.onchange=draw
 function theme(light){
  document.body.classList.toggle('light',light)
  $('light').setAttribute('aria-pressed',light);$('dark').setAttribute('aria-pressed',!light)
 }
 $('light').onclick=()=>theme(true);$('dark').onclick=()=>theme(false)
 $('mono').onclick=()=>$('mono').setAttribute('aria-pressed',document.body.classList.toggle('mono'))
-$('width').onchange=draw
-document.onkeydown=e=>{
- if(e.key==='Escape'){focusStyle=-1;draw()}
- if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return
- if(['ArrowLeft','ArrowRight'].includes(e.key)){
- e.preventDefault();scene=(scene+(e.key==='ArrowRight'?1:-1)+scenes.length)%scenes.length;draw()
+
+function navigate(){
+ draw()
  nav.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'})
+}
+window.onhashchange=navigate
+document.onkeydown=e=>{
+ if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.key==='Escape'){view='both';draw()}
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){
+  e.preventDefault()
+  const step=e.key==='ArrowRight'?1:-1
+  location.hash=scenes[(scenes.indexOf(active())+step+scenes.length)%scenes.length].id
  }
 }
-theme(false);draw()
+theme(false)
+navigate()
 </script>
 </html>
