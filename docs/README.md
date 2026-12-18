@@ -31,7 +31,8 @@
   accepted scope and acceptance criteria for `list-remote` / `ls-remote`.
 - [Partial version requests](https://github.com/verslot/verslot/issues/27):
   local selection and remote installation by major or minor series.
-- [CONTRIBUTING](../CONTRIBUTING.md): the sole ongoing maintenance and release procedure.
+- [Contributing](../CONTRIBUTING.md) covers development, validation and pull requests.
+- [Releasing](releasing.md) covers versioning, publication, recovery and repository settings.
 - [GitHub Issues](https://github.com/verslot/verslot/issues): the only backlog for new work.
 - [CHANGELOG](../CHANGELOG.md): user-visible changes by release.
 - [Installation progress design](design/install-progress.md): accepted behavior,
