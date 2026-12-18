@@ -12,11 +12,13 @@ Do not implement hypothetical future requirements.
 
 - Use stable Rust.
 - Unsafe Rust is forbidden.
+- Prefer idiomatic, straightforward, readable Rust.
 - Prefer the standard library.
 - Avoid unnecessary dependencies.
+- Avoid premature abstractions.
 - Avoid async unless an actual requirement needs it.
-- Prefer straightforward, readable Rust.
-- Do not use advanced abstractions when simple code works.
+- Follow existing project conventions.
+- Test observable behavior and edge cases.
 
 ## Architecture
 
@@ -41,7 +43,7 @@ validation records, and project history out of the README.
 
 ## Required validation
 
-Pure documentation changes require no Cargo checks. Code changes and version releases must run all four checks before completion. See [CONTRIBUTING.md](CONTRIBUTING.md) for the ongoing maintenance and release procedure.
+Pure documentation changes require no Cargo checks. Code changes and version releases must run all four checks before completion. See [CONTRIBUTING.md](CONTRIBUTING.md) for development and [docs/releasing.md](docs/releasing.md) for releases.
 
 cargo fmt --check
 cargo check --all-targets
@@ -141,7 +143,7 @@ Examples:
 Record user-visible changes in Conventional Commits. Leave `CHANGELOG.md` to
 versioned release entries and omit an `Unreleased` section. The release App adds each new
 version section when preparing a release as described in
-[CONTRIBUTING.md](CONTRIBUTING.md#release-procedure).
+[docs/releasing.md](docs/releasing.md#release-procedure).
 
 ## Agent skills
 

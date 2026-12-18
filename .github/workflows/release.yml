@@ -67,4 +67,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          echo 'Check the failed build or publication step. Retry failed jobs on this run for transient failures. Never move a tag or overwrite mismatched assets. See CONTRIBUTING.md for recovery.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Check the failed build or publication step. Retry failed jobs on this run for transient failures. Never move a tag or overwrite mismatched assets. See [release recovery](https://github.com/verslot/verslot/blob/main/docs/releasing.md#recovery).' >> "$GITHUB_STEP_SUMMARY"

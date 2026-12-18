@@ -3,7 +3,7 @@ name = "verslot"
 version = "0.10.1"
 edition = "2024"
 description = "A minimal, extensible tool version manager written in Rust."
-license = "MIT OR Apache-2.0"
+license = "MIT"
 repository = "https://github.com/verslot/verslot"
 
 [dependencies]
