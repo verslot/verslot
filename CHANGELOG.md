@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.2 — 2026-12-18
+
+### Bug Fixes
+
+- **windows** align installer output with the CLI and suppress web progress (#62)
+
 ## v0.10.1 — 2026-12-17
 
 ### Bug Fixes
