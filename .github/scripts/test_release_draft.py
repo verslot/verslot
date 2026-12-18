@@ -213,9 +213,10 @@ class ReleaseDraftTests(unittest.TestCase):
         self.assertEqual(len(self.release["assets"]), 2)
         self.assertEqual(self.sleep.call_count, 2)
         notes = self.release["body"]
-        self.assertIn("### Fixed\n\n- Preserve shim paths.", notes)
-        self.assertNotRegex(notes, "Future change|Other release|Previous release")
-        self.assertIn("/compare/v1.2.2...v1.2.3", notes)
+        self.assertRegex(
+            notes,
+            r"^### Fixed\n\n- Preserve shim paths\.\n\n<!-- verslot-release-run:[0-9a-f]{64} -->$",
+        )
         self.assertNotIn(COMMIT, notes)
         summary = Path(os.environ["GITHUB_STEP_SUMMARY"]).read_text(encoding="utf-8")
         self.assertIn(COMMIT, summary)

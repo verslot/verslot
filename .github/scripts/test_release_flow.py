@@ -36,7 +36,7 @@ class ReleaseFlowTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(chdir(root))
         self.enterContext(patch.dict(os.environ, {
-            "GITHUB_REPOSITORY": REPO, "GITHUB_SERVER_URL": "https://github.test",
+            "GITHUB_REPOSITORY": REPO,
             "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_COUNT": "0",
         }))
@@ -68,7 +68,8 @@ class ReleaseFlowTests(unittest.TestCase):
 
     def prepare(self):
         result = json.loads(pr.run(sys.executable, "scripts/main.py", "pre-release", "--json"))
-        pr.update(result, "v0.1.0", EMAIL)
+        pr.update(result, EMAIL)
+        return result["release_notes"]
 
     def check(self, title="chore(release): prepare v0.1.1", publishing=False):
         return check_release(Path.cwd(), title, self.git("rev-parse", "HEAD"), publishing)
@@ -103,13 +104,14 @@ class ReleaseFlowTests(unittest.TestCase):
         self.git("commit", "--allow-empty", "-m", "feat: add tool")
         base = self.git("rev-parse", "HEAD")
         self.api.side_effect = [[existing], {}]
-        self.prepare()
+        notes = self.prepare()
+        self.assertIn(f"body={notes}", self.api.call_args.args)
         self.assertIn("title=chore(release): prepare v0.2.0", self.api.call_args.args)
         self.assertEqual(self.git("rev-parse", "HEAD^"), base)
         self.check("chore(release): prepare v0.2.0")
         existing["head"]["sha"] = self.git("rev-parse", "HEAD")
         self.api.side_effect = [[existing], {}]
-        pr.update({"status": "no_release"}, "v0.1.0", EMAIL)
+        pr.update({"status": "no_release"}, EMAIL)
         self.assertEqual(self.git("ls-remote", "origin", pr.REF), "")
 
     def test_refuse_foreign_branch_and_stale_release(self):
@@ -117,7 +119,7 @@ class ReleaseFlowTests(unittest.TestCase):
         self.git("push", "origin", f"HEAD:{pr.REF}")
         self.api.side_effect = [[]]
         with self.assertRaisesRegex(RuntimeError, "Unexpected release branch"):
-            pr.update({"status": "no_release"}, "v0.1.0", EMAIL)
+            pr.update({"status": "no_release"}, EMAIL)
         with patch.object(pr, "find_release", return_value={"draft": True}), \
                 patch.object(pr, "update") as update:
             pr.main()
@@ -150,7 +152,7 @@ class ReleaseFlowTests(unittest.TestCase):
             with patch.object(pr, "run", side_effect=run):
                 pr.main()
             self.assertEqual(update.call_args.args[0]["version"], "0.1.2")
-            self.assertEqual(update.call_args.args[1:], ("v0.1.1", EMAIL))
+            self.assertEqual(update.call_args.args[1:], (EMAIL,))
 
     def test_reject_wrong_target_on_retry(self):
         self.git("tag", "v0.1.1", self.base)
