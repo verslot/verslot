@@ -39,7 +39,7 @@ def validate_branch(sha, email):
         raise RuntimeError("Unexpected files on release branch")
 
 
-def update(result, previous, email):
+def update(result, email):
     repo = os.environ["GITHUB_REPOSITORY"]
     owner = repo.split("/")[0]
     prs = api(f"pulls?state=open&base=main&head={owner}:{BRANCH}")
@@ -65,10 +65,7 @@ def update(result, previous, email):
         return
 
     title = f"chore(release): prepare v{result['version']}"
-    url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}"
-    body = (f"{result['release_notes']}\n\n---\nPrevious version: {previous}\n\n"
-            f"Compare: {url}/compare/{previous}...main\n\n"
-            "This PR is automatically maintained. Merging it triggers the release workflow.")
+    body = result["release_notes"]
     run("git", "add", "--", *FILES)
     # Set title before pushing so the synchronize event sees the new version.
     if pr and (pr["title"] != title or pr["body"] != body):
@@ -105,7 +102,7 @@ def main():
         print("A newer main update superseded this run.")
         return
     user_id = run("gh", "api", "users/verslot-release%5Bbot%5D", "--jq", ".id")
-    update(result, previous, f"{user_id}+{BOT}@users.noreply.github.com")
+    update(result, f"{user_id}+{BOT}@users.noreply.github.com")
 
 
 if __name__ == "__main__":

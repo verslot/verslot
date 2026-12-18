@@ -160,7 +160,7 @@ def create_release_draft():
     run_id = os.environ["GITHUB_RUN_ID"]
     fingerprint = hashlib.sha256(f"{run_id} {' '.join(digests)}".encode()).hexdigest()
     marker = f"<!-- verslot-release-run:{fingerprint} -->"
-    notes = f"{changes}\n\nFull Changelog: {url}/compare/{previous}...{tag}\n\n{marker}"
+    notes = f"{changes}\n\n{marker}"
     notes_path = runner_temp / "verslot-release-notes.md"
     notes_path.write_text(notes, encoding="utf-8", newline="\n")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
