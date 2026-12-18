@@ -388,6 +388,13 @@ pub(crate) fn validate_owned_directory(
     Ok(receipt)
 }
 
+pub(crate) fn shim_cleanup_warning(path: &Path, error: &io::Error) -> String {
+    format!(
+        "previous shim cleanup is pending at {} ({error}).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.",
+        display_path(path)
+    )
+}
+
 fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<String>> {
     let receipt = validate_owned_directory(root, directory, true)?;
     // Keep the receipt until every shim is removed so a later setup can retry.
@@ -397,10 +404,7 @@ fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<St
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound && name != RECEIPT => {}
             Err(error) if windows_file_access_blocked(&error) => {
-                return Ok(Some(format!(
-                    "previous shim cleanup is pending at {} ({error}).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.",
-                    display_path(&path)
-                )));
+                return Ok(Some(shim_cleanup_warning(&path, &error)));
             }
             Err(error) => return Err(error),
         }
