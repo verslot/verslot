@@ -5,6 +5,7 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
+use crate::commands::CleanupWarning;
 use crate::installation::{real_directory, regular_file};
 use crate::inventory::read_installations;
 use crate::shim::{COMMANDS, executable_name, is_command_file};
@@ -22,7 +23,7 @@ const RECEIPT_VERSION: &str = "verslot-shims-v2";
 #[derive(Debug)]
 pub(crate) struct SetupOutcome {
     pub(crate) directory: PathBuf,
-    pub(crate) cleanup_warning: Option<String>,
+    pub(crate) warnings: Vec<CleanupWarning>,
 }
 
 pub(crate) fn setup(no_downgrade: bool) -> io::Result<SetupOutcome> {
@@ -56,7 +57,7 @@ fn setup_at(
     if no_downgrade && retain_installed_version(&root)? {
         return Ok(SetupOutcome {
             directory: root.join("shims"),
-            cleanup_warning: None,
+            warnings: Vec::new(),
         });
     }
     refresh_shims(&root, source, create_hard_link)
@@ -127,7 +128,7 @@ pub(crate) fn setup_tool_locked(
     }) {
         return Ok(SetupOutcome {
             directory,
-            cleanup_warning: None,
+            warnings: Vec::new(),
         });
     }
     refresh_named_shims(root, source, &names, |source, shim| {
@@ -200,7 +201,7 @@ fn refresh_named_shims(
     if previous.as_deref() == Some(receipt.as_str()) {
         return Ok(SetupOutcome {
             directory,
-            cleanup_warning: combine_cleanup_warnings(cleanup_warning, update_cleanup),
+            warnings: cleanup_warning.into_iter().chain(update_cleanup).collect(),
         });
     }
     if let Some(warning) = cleanup_warning {
@@ -232,7 +233,7 @@ fn refresh_named_shims(
             publish_shims(root, &candidate, &directory, &backup, previous.is_some())?;
         Ok(SetupOutcome {
             directory,
-            cleanup_warning: combine_cleanup_warnings(cleanup_warning, update_cleanup),
+            warnings: cleanup_warning.into_iter().chain(update_cleanup).collect(),
         })
     })();
     let cleanup = remove_operation(root, &operation);
@@ -246,13 +247,6 @@ fn refresh_named_shims(
                 .map_or_else(|| "shims updated".to_owned(), |error| error.to_string()),
             operation.display()
         ))),
-    }
-}
-
-fn combine_cleanup_warnings(first: Option<String>, second: Option<String>) -> Option<String> {
-    match (first, second) {
-        (Some(first), Some(second)) => Some(format!("{first}\n{second}")),
-        (first, second) => first.or(second),
     }
 }
 
@@ -294,7 +288,7 @@ fn publish_shims(
     directory: &Path,
     backup: &Path,
     previous: bool,
-) -> io::Result<Option<String>> {
+) -> io::Result<Option<CleanupWarning>> {
     real_directory(root, root)?;
     if previous {
         validate_owned_directory(root, directory, false)?;
@@ -388,14 +382,7 @@ pub(crate) fn validate_owned_directory(
     Ok(receipt)
 }
 
-pub(crate) fn shim_cleanup_warning(path: &Path, error: &io::Error) -> String {
-    format!(
-        "previous shim cleanup is pending at {} ({error}).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.",
-        display_path(path)
-    )
-}
-
-fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<String>> {
+fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<CleanupWarning>> {
     let receipt = validate_owned_directory(root, directory, true)?;
     // Keep the receipt until every shim is removed so a later setup can retry.
     for name in receipt.lines().skip(2).chain([RECEIPT]) {
@@ -404,7 +391,11 @@ fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<St
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound && name != RECEIPT => {}
             Err(error) if windows_file_access_blocked(&error) => {
-                return Ok(Some(shim_cleanup_warning(&path, &error)));
+                return Ok(Some(CleanupWarning::PreviousShim {
+                    path: display_path(&path),
+                    error: error.to_string(),
+                    code: error.raw_os_error(),
+                }));
             }
             Err(error) => return Err(error),
         }

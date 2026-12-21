@@ -20,9 +20,7 @@ pub fn run() -> Result<(), String> {
         Command::Setup { no_downgrade } => {
             let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
             output::print_result(CommandOutcome::Configured(outcome.directory));
-            if let Some(warning) = outcome.cleanup_warning {
-                output::print_warning(&warning);
-            }
+            output::print_warnings(&outcome.warnings);
             Ok(())
         }
         Command::Doctor { verbose } => {
@@ -34,7 +32,9 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         Command::Install { target } => {
-            output::print_result(install::install(&target)?);
+            let (result, warnings) = install::install(&target)?;
+            output::print_result(result);
+            output::print_warnings(&warnings);
             Ok(())
         }
         Command::Uninstall { target } => {

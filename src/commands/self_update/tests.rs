@@ -240,10 +240,10 @@ fn active_handoff_is_not_cleaned_and_residue_is_removed_after_lease_release() {
         .open(operation.join("active.lock"))
         .unwrap();
     lease.try_lock_shared().unwrap();
-    assert!(cleanup_pending(&fixture.root).unwrap().is_none());
+    assert!(cleanup_pending(&fixture.root).unwrap().is_empty());
     assert!(operation.exists());
     drop(lease);
-    assert!(cleanup_pending(&fixture.root).unwrap().is_none());
+    assert!(cleanup_pending(&fixture.root).unwrap().is_empty());
     assert!(!operation.exists());
 }
 
@@ -255,9 +255,8 @@ fn cleanup_preserves_unknown_files_invalid_markers_and_unrelated_operations() {
     let unrelated = allocate_operation(&fixture.root).unwrap();
     fs::write(unrelated.join("sentinel"), b"preserve").unwrap();
     assert!(
-        cleanup_pending(&fixture.root)
-            .unwrap()
-            .unwrap()
+        cleanup_pending(&fixture.root).unwrap()[0]
+            .to_string()
             .contains("unknown entry")
     );
     assert_eq!(fs::read(operation.join("notes")).unwrap(), b"preserve");

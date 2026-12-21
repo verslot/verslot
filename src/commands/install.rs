@@ -1,4 +1,4 @@
-use super::CommandOutcome;
+use super::{CleanupWarning, CommandOutcome};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -17,7 +17,9 @@ use crate::target::{Target, Tool, Version, VersionRequest};
 use crate::terminal::progress::Progress;
 use crate::tools::node::NodePlatform;
 
-pub(crate) fn install(request: &VersionRequest) -> Result<CommandOutcome, String> {
+type InstallOutcome = (CommandOutcome, Vec<CleanupWarning>);
+
+pub(crate) fn install(request: &VersionRequest) -> Result<InstallOutcome, String> {
     let tool = request.tool();
     if tool == Tool::Node {
         NodePlatform::current().map_err(|error| format!("install {request}: {error}"))?;
@@ -45,7 +47,7 @@ fn install_requested_with_progress(
     fetch_versions: impl FnOnce() -> Result<Vec<Version>, String>,
     download: impl FnOnce(Version, &Path, &mut Progress<'_>) -> Result<String, String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<CommandOutcome, String> {
+) -> Result<InstallOutcome, String> {
     let target = if let Some(target) = request.exact() {
         target
     } else {
@@ -83,7 +85,7 @@ fn install_with_progress(
     progress: &mut Progress<'_>,
     download: impl FnOnce(Version, &Path, &mut Progress<'_>) -> Result<String, String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<CommandOutcome, String> {
+) -> Result<InstallOutcome, String> {
     let result = install_at(
         root,
         target,
@@ -127,7 +129,7 @@ fn install_at(
     target: &Target,
     prepare: impl FnOnce(&Path, &Path, &Path) -> Result<(), String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<CommandOutcome, String> {
+) -> Result<InstallOutcome, String> {
     match target.tool {
         Tool::Node => {
             NodePlatform::current()?;
@@ -152,8 +154,8 @@ fn install_at(
             validate_installation(&root, target).map_err(|error| {
                 format!("existing destination is not a complete installation: {error}")
             })?;
-            create_installed_tool_shims(&root, target)?;
-            return Ok(CommandOutcome::AlreadyInstalled(*target));
+            let warnings = create_installed_tool_shims(&root, target)?;
+            return Ok((CommandOutcome::AlreadyInstalled(*target), warnings));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("inspect destination: {error}")),
@@ -181,8 +183,8 @@ fn install_at(
     let cleanup_result = cleanup(&root, &operation);
     match (result, cleanup_result) {
         (Ok(()), Ok(())) => {
-            create_installed_tool_shims(&root, target)?;
-            Ok(CommandOutcome::Installed(*target))
+            let warnings = create_installed_tool_shims(&root, target)?;
+            Ok((CommandOutcome::Installed(*target), warnings))
         }
         (Ok(()), Err(error)) => Err(format!(
             "installation succeeded but cleanup failed at {}: {error}",
@@ -196,7 +198,10 @@ fn install_at(
     }
 }
 
-fn create_installed_tool_shims(root: &Path, target: &Target) -> Result<(), String> {
+fn create_installed_tool_shims(
+    root: &Path,
+    target: &Target,
+) -> Result<Vec<CleanupWarning>, String> {
     let outcome = std::env::current_exe()
         .and_then(fs::canonicalize)
         .and_then(|source| crate::commands::setup::setup_tool_locked(root, &source, target.tool))
@@ -205,10 +210,7 @@ fn create_installed_tool_shims(root: &Path, target: &Target) -> Result<(), Strin
                 "{target} is installed but command shim setup failed: {error}; resolve the conflict and retry `verslot install {target}`"
             )
         })?;
-    if let Some(warning) = outcome.cleanup_warning {
-        crate::terminal::output::print_warning(&warning);
-    }
-    Ok(())
+    Ok(outcome.warnings)
 }
 
 #[cfg(test)]
