@@ -87,7 +87,7 @@ pre{font-size:var(--size,14px)}
 {
   "ansi": {
     "current": {
-      "stdout": "   node@16.20.2\n   yarn@4.9.2\n"
+      "stdout": "   \u001b[3;35mTool    Version\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2\u001b[0m\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2\u001b[0m\n"
     },
     "current-empty": {
       "stdout": "   No tools selected.\n"
@@ -106,7 +106,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
     },
     "list": {
-      "stdout": "   \u001b[3;35mTool  Version\u001b[0m\n   \u001b[36mnode\u001b[0m  \u001b[32m16.20.2\u001b[0m\n   \u001b[36mnode\u001b[0m  \u001b[90m18.18.0\u001b[0m\n   \u001b[36myarn\u001b[0m  \u001b[32m4.9.2\u001b[0m\n"
+      "stdout": "   \u001b[3;35mTool    Version    Status\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2    current\u001b[0m\n   \u001b[36mnode\u001b[0m    18.18.0\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2      current\u001b[0m\n"
     },
     "list-empty": {
       "stdout": "   No tools installed yet.\n   Run `verslot install \u003ctool>@\u003cversion>` to get started.\n"
@@ -150,7 +150,7 @@ pre{font-size:var(--size,14px)}
   },
   "plain": {
     "current": {
-      "stdout": "   node@16.20.2\n   yarn@4.9.2\n"
+      "stdout": "   Tool    Version\n   node    16.20.2\n   yarn    4.9.2\n"
     },
     "current-empty": {
       "stdout": "   No tools selected.\n"
@@ -169,7 +169,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Installed node@16.20.2\n"
     },
     "list": {
-      "stdout": "   Tool  Version\n   node  16.20.2\n   node  18.18.0\n   yarn  4.9.2\n"
+      "stdout": "   Tool    Version    Status\n   node    16.20.2    current\n   node    18.18.0\n   yarn    4.9.2      current\n"
     },
     "list-empty": {
       "stdout": "   No tools installed yet.\n   Run `verslot install \u003ctool>@\u003cversion>` to get started.\n"
@@ -231,7 +231,7 @@ const scenes=[
 ['use-missing',null,'Version not installed','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
 ['list','Inventory','Installed versions','list','list'],
 ['list-empty',null,'Empty list','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
-['current',null,'Current versions','current','data',target+'\nyarn@4.9.2'],
+['current',null,'Current versions','current','data'],
 ['current-empty',null,'No selection','current','info','No tools selected.'],
 ['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
 ['uninstall',null,'Uninstall successful','uninstall '+target,'ok','Uninstalled '+target],
@@ -250,14 +250,15 @@ const hint=s=>esc(s).replace(/`([^`]+)`/g,'<span class="cmd">$1</span>')
 const indent=s=>'   '+s.replaceAll('\n','\n   ')
 function inventory(currentOnly=false){
  const rows=[['node','16.20.2',true],['node','18.18.0',false],['yarn','4.9.2',true]]
- const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))+4
- const header=indent(paint('inventory-head','Tool'.padEnd(toolWidth)+'Version'))
+ const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))
+ const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
+ const header=paint('inventory-head','Tool'.padEnd(toolWidth)+'    '+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Status'))
  const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
  const lines=visible.map(([tool,version,selected])=>{
-  const marker=selected&&!currentOnly?paint('ok','●')+'  ':'   '
-  return marker+paint('cmd',tool.padEnd(toolWidth))+esc(version)
+  const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'current'):version
+  return paint('cmd',tool.padEnd(toolWidth))+'    '+value
  })
- return [header,...lines].join('\n')
+ return indent([header,...lines].join('\n'))
 }
 
 const snapshots=JSON.parse($('rust-output').textContent)
@@ -389,8 +390,8 @@ function draw(){
  $('note').textContent={
   'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
-  list:'A dot at the start of a row marks the selected version, even with color disabled.',
-  current:'Only selected versions appear here, so the dots are omitted.',
+  list:'The Status column shows "current" for each selected version and stays blank for other versions.',
+  current:'Only selected versions appear here, so the Status column is omitted.',
   progress:'This is a static frame. Check animation speed, cursor movement and refresh behavior in a real terminal.',
   symbols:'These samples illustrate the design. Select a command scenario to see them in context.'
  }[id]||''

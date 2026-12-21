@@ -95,7 +95,11 @@ pub fn run() -> Result<(), String> {
                 .map_err(|error| format!("current: {error}"))?;
             logger::print_stdout(
                 logger::Symbol::None,
-                &output::format_current(&selected, io::stdout().is_terminal()),
+                &output::format_current(
+                    &selected,
+                    io::stdout().is_terminal(),
+                    logger::stdout_color_enabled(),
+                ),
             );
             Ok(())
         }
