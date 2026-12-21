@@ -51,7 +51,7 @@ fn update_installed() -> Result<(), String> {
         &format!("Verslot v{current} -> v{}\n", release.version),
     );
     if let Some(warning) = cleanup_pending(&root).map_err(|error| error.to_string())? {
-        print_warning(&warning);
+        output::print_warning(&warning);
     }
     let operation = allocate_operation(&root).map_err(|error| error.to_string())?;
     let preparation = (|| {
@@ -214,7 +214,7 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
     ))?;
     output::print_result(&format!("updated Verslot v{current} -> v{target}"));
     if let Some(warning) = outcome.cleanup_warning {
-        print_warning(&warning);
+        output::print_warning(&warning);
     }
     Ok(())
 }
@@ -256,14 +256,10 @@ fn verify_candidate(root: &Path, executable: &Path, state: &Value) -> Result<(),
     release::validate_binary(executable, release::current_target()?)
 }
 
-fn print_warning(message: &str) {
-    logger::print_stderr(logger::Symbol::None, &format!("warning: {message}\n"));
-}
-
 fn cleanup_after_child(root: &Path, operation: &Path) {
     let result = acquire_exclusive_lock(root).and_then(|_lock| cleanup_operation(root, operation));
     if let Err(error) = result {
-        print_warning(&format!(
+        output::print_warning(&format!(
             "update cleanup pending at {}: {error}; rerun `verslot setup`",
             operation.display()
         ));

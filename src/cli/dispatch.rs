@@ -3,7 +3,7 @@ use std::io::{self, IsTerminal};
 use crate::cli::{self, Command};
 use crate::commands::{doctor, install, self_update, setup, uninstall};
 use crate::target::{Target, Tool};
-use crate::terminal::{logger, output};
+use crate::terminal::output;
 use crate::{inventory, remote, shim, storage};
 
 pub fn run() -> Result<(), String> {
@@ -24,7 +24,7 @@ pub fn run() -> Result<(), String> {
                 "configured shims at {directory}\nPut this directory first on PATH, then open a new terminal."
             ));
             if let Some(warning) = outcome.cleanup_warning {
-                logger::print_stderr(logger::Symbol::None, &format!("warning: {warning}\n"));
+                output::print_warning(&warning);
             }
             Ok(())
         }
@@ -84,7 +84,7 @@ pub fn run() -> Result<(), String> {
                     }
                 }
             }
-            output::print_list(&installations, &selected, terminal);
+            output::print_inventory(&installations, Some(&selected), terminal);
             Ok(())
         }
         Command::Current => {
@@ -93,14 +93,7 @@ pub fn run() -> Result<(), String> {
             let selected = storage
                 .read_selections()
                 .map_err(|error| format!("current: {error}"))?;
-            logger::print_stdout(
-                logger::Symbol::None,
-                &output::format_current(
-                    &selected,
-                    io::stdout().is_terminal(),
-                    logger::stdout_color_enabled(),
-                ),
-            );
+            output::print_inventory(&selected, None, io::stdout().is_terminal());
             Ok(())
         }
         Command::ListRemote { query } => {

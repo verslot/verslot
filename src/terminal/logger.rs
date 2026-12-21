@@ -6,7 +6,36 @@ pub(crate) const SYMBOL_WIDTH: usize = 2;
 pub(crate) enum Symbol {
     None,
     Success,
+    Info,
+    Warning,
     Error,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Style {
+    Green,
+    Cyan,
+    Yellow,
+    Red,
+    Detail,
+    TableHeader,
+}
+
+impl Style {
+    pub(crate) fn paint(self, text: &str, color: bool) -> String {
+        if !color || text.is_empty() {
+            return text.to_owned();
+        }
+        let code = match self {
+            Self::Green => "32",
+            Self::Cyan => "36",
+            Self::Yellow => "33",
+            Self::Red => "31",
+            Self::Detail => "90",
+            Self::TableHeader => "3;35",
+        };
+        format!("\x1b[{code}m{text}\x1b[0m")
+    }
 }
 
 pub(crate) fn color_enabled(terminal: bool) -> bool {
@@ -38,16 +67,15 @@ pub(crate) fn stderr_color_enabled() -> bool {
 
 fn format_prefix(symbol: Symbol, color: bool) -> String {
     // All symbols used here occupy one terminal column; the empty field occupies two.
-    let (glyph, code) = match symbol {
-        Symbol::None => ("", 0),
-        Symbol::Success => ("✔", 32),
-        Symbol::Error => ("✘", 31),
+    let (glyph, style) = match symbol {
+        Symbol::None => return " ".repeat(SYMBOL_WIDTH + 1),
+        Symbol::Success => ("✔", Style::Green),
+        Symbol::Info => ("○", Style::Cyan),
+        Symbol::Warning => ("⚠", Style::Yellow),
+        Symbol::Error => ("✘", Style::Red),
     };
-    if color && !glyph.is_empty() {
-        format!("\x1b[{code}m{glyph:<SYMBOL_WIDTH$}\x1b[0m ")
-    } else {
-        format!("{glyph:<SYMBOL_WIDTH$} ")
-    }
+    let field = format!("{glyph:<SYMBOL_WIDTH$}");
+    format!("{} ", style.paint(&field, color))
 }
 
 pub(crate) fn format_lines(symbol: Symbol, message: &str, color: bool) -> String {
@@ -64,8 +92,25 @@ pub(crate) fn print_stdout(symbol: Symbol, message: &str) {
     print!("{}", format_lines(symbol, message, stdout_color_enabled()));
 }
 
-pub(crate) fn print_stderr(symbol: Symbol, message: &str) {
-    eprint!("{}", format_lines(symbol, message, stderr_color_enabled()));
+pub(crate) fn message_lines(
+    symbol: Symbol,
+    summary: &str,
+    details: &[&str],
+    hints: &[&str],
+    color: bool,
+) -> String {
+    let mut output = format_lines(symbol, &format!("{summary}\n"), color);
+    for line in details.iter().flat_map(|detail| detail.lines()) {
+        let text = Style::Detail.paint(line, color);
+        output.push_str(&format_lines(Symbol::None, &format!("{text}\n"), color));
+    }
+    if !hints.is_empty() {
+        output.push('\n');
+        for hint in hints {
+            output.push_str(&format_lines(Symbol::None, &format!("{hint}\n"), color));
+        }
+    }
+    output
 }
 
 pub(crate) fn write_message(
@@ -93,9 +138,35 @@ mod tests {
         for (symbol, expected) in [
             (Symbol::None, "   message\n"),
             (Symbol::Success, "✔  message\n"),
+            (Symbol::Info, "○  message\n"),
+            (Symbol::Warning, "⚠  message\n"),
             (Symbol::Error, "✘  message\n"),
         ] {
             assert_eq!(format_lines(symbol, "message\n", false), expected);
+        }
+    }
+
+    #[test]
+    fn message_sections_align_and_separate_hints_once() {
+        for color in [false, true] {
+            let command = Style::Cyan.paint("verslot setup", color);
+            let message = message_lines(
+                Symbol::Warning,
+                "Cleanup pending",
+                &["Access denied\nC:\\shims"],
+                &["Check permissions.", &format!("Run {command}.")],
+                color,
+            );
+            let expected = if color {
+                concat!(
+                    "\x1b[33m⚠ \x1b[0m Cleanup pending\n",
+                    "   \x1b[90mAccess denied\x1b[0m\n   \x1b[90mC:\\shims\x1b[0m\n\n",
+                    "   Check permissions.\n   Run \x1b[36mverslot setup\x1b[0m.\n"
+                )
+            } else {
+                "⚠  Cleanup pending\n   Access denied\n   C:\\shims\n\n   Check permissions.\n   Run verslot setup.\n"
+            };
+            assert_eq!(message, expected);
         }
     }
 

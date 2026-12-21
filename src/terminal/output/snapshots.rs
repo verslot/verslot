@@ -15,7 +15,7 @@ fn samples(color: bool) -> Value {
     let selected = [node, yarn];
     let installed = [node, "node@18.18.0".parse().unwrap(), yarn];
     let plain = |text: &str| logger::format_lines(Symbol::None, text, color);
-    let result = |text: &str| result_lines(text, color);
+    let result = |text: &str| result_lines(text, true, color);
     let error = |text: &str| error_lines(text, color);
     let setup = |directory: &str| {
         result(&format!(
@@ -36,7 +36,7 @@ fn samples(color: bool) -> Value {
     json!({
         "install": {"stdout": success},
         "install-warning": {
-            "stderr": plain(&format!("warning: {warning}\n")),
+            "stderr": warning_lines(&warning, true, color),
             "stdout": success,
         },
         "install-existing": {"stdout": result("already installed node@16.20.2")},
@@ -46,10 +46,10 @@ fn samples(color: bool) -> Value {
         "use-existing": {"stdout": result("already selected node@16.20.2")},
         "unuse": {"stdout": result("unselected node")},
         "use-missing": {"stderr": error("use node@16.20.2: not installed: node@16.20.2")},
-        "list": {"stdout": plain(&format_list(&installed, &selected, true, color))},
-        "list-empty": {"stdout": plain(&format_list(&[], &[], true, color))},
-        "current": {"stdout": plain(&format_current(&selected, true, color))},
-        "current-empty": {"stdout": plain(&format_current(&[], true, color))},
+        "list": {"stdout": inventory_lines(&installed, Some(&selected), true, color)},
+        "list-empty": {"stdout": inventory_lines(&[], Some(&[]), true, color)},
+        "current": {"stdout": inventory_lines(&selected, None, true, color)},
+        "current-empty": {"stdout": inventory_lines(&[], None, true, color)},
         "uninstall": {"stdout": result("uninstalled node@16.20.2")},
         "uninstall-selected": {"stderr": error("uninstall node@16.20.2: cannot uninstall current version: node@16.20.2")},
         "shim-missing": {"stderr": error("node: No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.")},
