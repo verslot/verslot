@@ -149,10 +149,9 @@ def check_output(test, mode, stdout, stderr):
                     "Installation progress was not cleared before the final marker"
                 )
     else:
-        duplicate = "already installed node@22.0.0"
         if (
-            stdout.count(duplicate) != 2
-            or stdout.replace(duplicate, "").count("installed node@22.0.0") != 2
+            stdout.count(f"Installed {target}") != 2
+            or stdout.count(f"Already installed {target}") != 2
         ):
             raise AssertionError(
                 "Known/unknown install and duplicate results are missing"
