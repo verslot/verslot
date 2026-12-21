@@ -38,11 +38,11 @@ article{min-width:0;display:flex;flex-direction:column}
 .label small{font-weight:400;margin-left:10px}
 .actions{gap:2px}
 .actions button{padding:5px 7px;color:#646966;font-size:12px;display:flex;align-items:center}
-.term{--bg:#171b21;--ink:#e2e6ec;--dim:#a2adbc;--ok:#78dbad;--warn:#ffcb72;--err:#ff887f;--cmd:#82cafa;--head:#c7a7ff;background:var(--bg);color:var(--ink);border-radius:12px;border:1px solid #0002;box-shadow:0 3px 6px #1018200c;flex:1;padding:17px 18px;min-height:220px;overflow:auto}
+.term{--bg:#171b21;--ink:#e2e6ec;--dim:#a2adbc;--ok:#78dbad;--warn:#ffcb72;--err:#ff887f;--cmd:#82cafa;background:var(--bg);color:var(--ink);border-radius:12px;border:1px solid #0002;box-shadow:0 3px 6px #1018200c;flex:1;padding:17px 18px;min-height:220px;overflow:auto}
 .light .term{--bg:white;--ink:#24292f;--dim:#606a75;--ok:#087642;--warn:#995600;--err:#c52b2b;--cmd:#0064ac;--head:#7d3da5}
 pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.57 "Cascadia Mono",Consolas,"Liberation Mono",monospace}
 .prompt{display:block;padding-bottom:12px;margin-bottom:13px;border-bottom:1px solid #8796aa30}
-.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.cmd{color:var(--cmd)}.dim{color:var(--dim)}.head{color:var(--head);font-style:italic}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}.cmd{color:var(--cmd)}.dim{color:var(--dim)}
 .inventory-head{color:#ff83ed;font-style:italic}
 .light .inventory-head{color:#a00089}
 .mono pre span{color:inherit;font-style:normal}
@@ -81,8 +81,138 @@ pre{font-size:var(--size,14px)}
 </div>
 <div id="grid"></div>
 <p id="note"></p>
-<footer><span>Offline preview. Current CLI output is simulated from source. Rust snapshots are not connected yet. <a href="cli.md">Design guide</a></span><span>← → Browse scenarios · Esc Compare</span></footer>
+<footer><span>Offline preview · Rust renderer snapshots with fixed inputs · <a href="cli.md">Design guide</a></span><span>← → Browse scenarios · Esc Compare</span></footer>
 </main></div>
+<script id="rust-output" type="application/json">
+{
+  "ansi": {
+    "current": {
+      "stdout": "   \u001b[3;35mTool    Version\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2\u001b[0m\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2\u001b[0m\n"
+    },
+    "current-empty": {
+      "stdout": "   No tools selected.\n"
+    },
+    "doctor": {
+      "stdout": "   No issues found.\n"
+    },
+    "install": {
+      "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
+    },
+    "install-existing": {
+      "stdout": "   Already installed node@16.20.2\n"
+    },
+    "install-warning": {
+      "stderr": "   warning: previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
+      "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
+    },
+    "list": {
+      "stdout": "   \u001b[3;35mTool    Version    Status\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2    current\u001b[0m\n   \u001b[36mnode\u001b[0m    18.18.0\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2      current\u001b[0m\n"
+    },
+    "list-empty": {
+      "stdout": "   No tools installed yet.\n   Run `verslot install \u003ctool>@\u003cversion>` to get started.\n"
+    },
+    "progress": {
+      "stderr": "⠋  Preparing node@18"
+    },
+    "remote": {
+      "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
+    },
+    "self-update": {
+      "stdout": "\u001b[32m✔ \u001b[0m Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)\n"
+    },
+    "setup": {
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "setup-unix": {
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "shim-missing": {
+      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
+    },
+    "uninstall": {
+      "stdout": "\u001b[32m✔ \u001b[0m Uninstalled node@16.20.2\n"
+    },
+    "uninstall-selected": {
+      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m node@16.20.2 is currently selected\n   Select another version or run `verslot unuse node` before uninstalling.\n"
+    },
+    "unuse": {
+      "stdout": "\u001b[32m✔ \u001b[0m Unselected node\n"
+    },
+    "use": {
+      "stdout": "\u001b[32m✔ \u001b[0m Selected node@16.20.2\n"
+    },
+    "use-existing": {
+      "stdout": "   Already selected node@16.20.2\n"
+    },
+    "use-missing": {
+      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
+    }
+  },
+  "plain": {
+    "current": {
+      "stdout": "   Tool    Version\n   node    16.20.2\n   yarn    4.9.2\n"
+    },
+    "current-empty": {
+      "stdout": "   No tools selected.\n"
+    },
+    "doctor": {
+      "stdout": "   No issues found.\n"
+    },
+    "install": {
+      "stdout": "✔  Installed node@16.20.2\n"
+    },
+    "install-existing": {
+      "stdout": "   Already installed node@16.20.2\n"
+    },
+    "install-warning": {
+      "stderr": "   warning: previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
+      "stdout": "✔  Installed node@16.20.2\n"
+    },
+    "list": {
+      "stdout": "   Tool    Version    Status\n   node    16.20.2    current\n   node    18.18.0\n   yarn    4.9.2      current\n"
+    },
+    "list-empty": {
+      "stdout": "   No tools installed yet.\n   Run `verslot install \u003ctool>@\u003cversion>` to get started.\n"
+    },
+    "progress": {
+      "stderr": "⠋  Preparing node@18"
+    },
+    "remote": {
+      "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
+    },
+    "self-update": {
+      "stdout": "✔  Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)\n"
+    },
+    "setup": {
+      "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "setup-unix": {
+      "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "shim-missing": {
+      "stderr": "✘  error: No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
+    },
+    "uninstall": {
+      "stdout": "✔  Uninstalled node@16.20.2\n"
+    },
+    "uninstall-selected": {
+      "stderr": "✘  error: node@16.20.2 is currently selected\n   Select another version or run `verslot unuse node` before uninstalling.\n"
+    },
+    "unuse": {
+      "stdout": "✔  Unselected node\n"
+    },
+    "use": {
+      "stdout": "✔  Selected node@16.20.2\n"
+    },
+    "use-existing": {
+      "stdout": "   Already selected node@16.20.2\n"
+    },
+    "use-missing": {
+      "stderr": "✘  error: node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
+    }
+  }
+}
+</script>
 <script>
 const $=id=>document.getElementById(id)
 const target='node@16.20.2'
@@ -120,19 +250,33 @@ const hint=s=>esc(s).replace(/`([^`]+)`/g,'<span class="cmd">$1</span>')
 const indent=s=>'   '+s.replaceAll('\n','\n   ')
 function inventory(currentOnly=false){
  const rows=[['node','16.20.2',true],['node','18.18.0',false],['yarn','4.9.2',true]]
- const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))+4
+ const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))
  const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
- const header=paint('inventory-head','Tool'.padEnd(toolWidth)+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Status'))
+ const header=paint('inventory-head','Tool'.padEnd(toolWidth)+'    '+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Status'))
  const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
  const lines=visible.map(([tool,version,selected])=>{
   const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'current'):version
-  return paint('cmd',tool.padEnd(toolWidth))+value
+  return paint('cmd',tool.padEnd(toolWidth))+'    '+value
  })
  return indent([header,...lines].join('\n'))
 }
 
+const snapshots=JSON.parse($('rust-output').textContent)
+const ansiStyles={'31':'err','32':'ok','33':'warn','36':'cmd','90':'dim','3;35':'inventory-head'}
+function rustOutput(id,stream){
+ const mode=document.body.classList.contains('mono')?'plain':'ansi'
+ const key=id==='setup'&&$('platform').value==='Unix'?'setup-unix':id
+ const sample=snapshots[mode][key]
+ const text=stream==='all'?(sample.stderr??'')+(sample.stdout??''):sample[stream]
+ // Only interpret the paired SGR spans emitted by the CLI. Escape all snapshot text.
+ return esc(text.replace(/\n$/,'')).replace(/\x1b\[([\d;]+)m([^\x1b]*)\x1b\[0m/g,(_,code,body)=>{
+  const style=ansiStyles[code]
+  return style?'<span class="'+style+'">'+body+'</span>':body
+ })
+}
+
 const status={ok:paint('ok','✔'),info:paint('cmd','○'),warn:paint('warn','⚠'),err:paint('err','✘')}
-function render(item,design,stream){
+function designOutput(item,stream){
  const {id,type,tip}=item
  let msg=item.msg
  if(id==='setup'){
@@ -149,26 +293,19 @@ function render(item,design,stream){
  ].join('\n')
  if(type==='progress')return paint('cmd','⠋')+'  '+msg
  if(type==='remote')return indent(msg)
- if(type==='list')return inventory()
- if(type==='data')return inventory(true)
+ if(type==='list'||type==='data')return inventory(type==='data')
  const success=status.ok+'  '+esc(msg)
  if(type==='warn'){
-  const warning=design?[
+  const warning=[
    status.warn+'  Could not remove an old shim',
    indent(paint('dim','Access denied (os error 5)')),
    indent(paint('dim',path)),'',
    indent('Close related processes and check file permissions.'),
    indent(hint('Run `verslot setup` from the installed executable.'))
-  ].join('\n'):indent('warning: previous shim cleanup is pending at '+path+' (Access is denied. (os error 5)).\nCheck permissions, close related processes and rerun `verslot setup` from the installed executable.')
+  ].join('\n')
   if(stream==='stdout')return success
   if(stream==='stderr')return warning
-  return design?success+'\n\n'+warning:warning+'\n'+success
- }
- if(!design){
-  const body=esc(msg)+(tip?'\n'+esc(tip):'')
-  if(type==='err')return status.err+'  '+paint('err','error:')+' '+body.replaceAll('\n','\n   ')
-  if(id==='doctor')return indent(body)
-  return type==='ok'||id==='self-update'?success+(tip?'\n   '+esc(tip):''):indent(body)
+  return success+'\n\n'+warning
  }
  if(id==='self-update')msg='Verslot v0.10.1 is up to date'
  if(id==='doctor')msg='No issues found'
@@ -194,7 +331,7 @@ for(const item of scenes){
 
 function card(item,design,stream){
  const article=document.createElement('article')
- const heading=design?'Design':'Current CLI · Simulated'
+ const heading=design?'Design':'Current CLI · Rust snapshot'
  article.innerHTML='<div class="label">'+heading+'<div class="actions"><button>Copy output</button></div></div><div class="term"><pre></pre></div>'
  const pre=article.querySelector('pre')
  if(item.cmd){
@@ -203,7 +340,7 @@ function card(item,design,stream){
  }
  const output=document.createElement('span')
  output.className='out'
- const lines=render(item,design,stream).split('\n')
+ const lines=(design?designOutput(item,stream):rustOutput(item.id,stream)).split('\n')
  output.innerHTML=lines.map(line=>'<span class="line">'+line+'</span>').join('')
  pre.append(output)
  if($('width').value)pre.style.width=$('width').value+'ch'
@@ -266,7 +403,10 @@ function theme(light){
  $('light').setAttribute('aria-pressed',light);$('dark').setAttribute('aria-pressed',!light)
 }
 $('light').onclick=()=>theme(true);$('dark').onclick=()=>theme(false)
-$('mono').onclick=()=>$('mono').setAttribute('aria-pressed',document.body.classList.toggle('mono'))
+$('mono').onclick=()=>{
+ $('mono').setAttribute('aria-pressed',document.body.classList.toggle('mono'))
+ draw()
+}
 
 function navigate(){
  draw()

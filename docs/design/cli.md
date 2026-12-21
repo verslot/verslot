@@ -1,10 +1,9 @@
 # Verslot CLI output
 
 Open [the offline preview](cli-preview.html) in a browser. The design view
-shows the agreed terminal style. The implementation view is a hand-written
-simulation of the existing CLI. Neither runs Verslot or reads local state.
-Use the comparison view to review a migration. Actual Rust output and tests
-remain authoritative for current behavior.
+shows the agreed terminal style. Current CLI uses embedded snapshots from
+the Rust terminal renderer. Compare shows both for the same scenario.
+Opening the page runs no commands and requires no server.
 
 ## Messages
 
@@ -52,7 +51,28 @@ Use an informational message for empty terminal results.
    can be interleaved by the caller.
 4. Check glyph widths and [progress](cli-preview.html#progress) in a real
    terminal. Browser fonts and static frames cannot verify cursor behavior.
-   Update the implementation example after verifying the CLI change.
 
-The preview currently embeds samples. It has no automated link to Rust
-snapshots. Review changes to examples alongside their related CLI tests.
+## Refreshing snapshots
+
+Run these commands from the repository root after an intentional change.
+
+```sh
+cargo test --lib update_cli_preview -- --ignored
+git diff -- docs/design/cli-preview.html
+cargo test --lib cli_preview_matches_rust
+```
+
+The first command refreshes only the `rust-output` JSON block in the HTML.
+Review the diff and reload the page. Commit the updated file with the Rust
+change. Ordinary tests and CI compare the embedded snapshots without writing
+files. A mismatch reports the mode and scenario.
+
+For a new command scenario, add a matching input to
+[`samples`](../../src/terminal/output/snapshots.rs). Keep the design independent
+so a renderer regression cannot silently change both sides. Component samples
+without a command are design-only.
+
+Fixtures supply fixed messages, versions, error inputs and stream assignments.
+The renderer produces colored and uncolored TTY output. Uncolored TTY output
+can differ from redirected data. The spinner uses a single unstyled frame.
+Use integration tests for command wiring, process exit codes and redirection.
