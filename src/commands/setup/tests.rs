@@ -137,7 +137,7 @@ fn installing_tools_adds_their_shims_without_inspecting_other_installations() {
                 .map(|name| executable_name(name))
                 .collect::<Vec<_>>()
         );
-        assert!(outcome.cleanup_warning.is_none());
+        assert!(outcome.warnings.is_empty());
     }
     drop(_lock);
     fixture.finish();

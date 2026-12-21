@@ -1,9 +1,8 @@
 //! The embedded JSON is the reviewed snapshot. Only the explicit update test writes it.
 use super::*;
-use crate::commands::setup::shim_cleanup_warning;
 use crate::terminal::progress::tests::spinner_frame;
 use serde_json::{Value, json};
-use std::{fs, io};
+use std::fs;
 
 const PREVIEW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/design/cli-preview.html");
 const START: &str = r#"<script id="rust-output" type="application/json">"#;
@@ -17,14 +16,15 @@ fn samples(color: bool) -> Value {
     let installed = [node, "node@18.18.0".parse().unwrap(), yarn];
     let plain = |text: &str| logger::format_lines(Symbol::None, text, color);
     let result = |outcome| result_lines(outcome, true, color);
-    let error = |text: &str| error_lines(text, color);
+    let error = |text: &str| error_lines(text, true, color);
     let setup = |directory: &str| result(Configured(directory.into()));
 
     // Fix the OS message and path so this Windows example also renders on Unix.
-    let warning = shim_cleanup_warning(
-        Path::new(r"C:\Users\admin\AppData\Local\verslot\.shims-previous\verslot.exe"),
-        &io::Error::other("Access is denied. (os error 5)"),
-    );
+    let warning = CleanupWarning::PreviousShim {
+        path: r"C:\Users\admin\AppData\Local\verslot\.shims-previous\verslot.exe".into(),
+        error: "Access is denied. (os error 5)".into(),
+        code: Some(5),
+    };
     let success = result(Installed(node));
     let mut remote = Vec::new();
     for version in ["v16.20.2", "v16.20.1", "v16.20.0"] {
@@ -32,8 +32,9 @@ fn samples(color: bool) -> Value {
     }
     json!({
         "install": {"stdout": success},
+        "install-cleanup-error": {"stderr": error(r"install node@16.20.2: installation succeeded but cleanup failed at C:\Users\admin\AppData\Local\verslot\tmp\install-123: Access denied (os error 5)")},
         "install-warning": {
-            "stderr": warning_lines(&warning, true, color),
+            "stderr": warning_lines(&[warning], true, color),
             "stdout": success,
         },
         "install-existing": {"stdout": result(AlreadyInstalled(node))},

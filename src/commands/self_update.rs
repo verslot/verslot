@@ -5,7 +5,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::commands::{CommandOutcome, setup};
+use crate::commands::{CleanupWarning, CommandOutcome, setup};
 use crate::installation::{real_directory, regular_file};
 use crate::shim::executable_name;
 use crate::storage::mutation::{
@@ -51,9 +51,7 @@ fn update_installed() -> Result<(), String> {
         logger::Symbol::None,
         &format!("Verslot v{current} -> v{}\n", release.version),
     );
-    if let Some(warning) = cleanup_pending(&root).map_err(|error| error.to_string())? {
-        output::print_warning(&warning);
-    }
+    output::print_warnings(&cleanup_pending(&root).map_err(|error| error.to_string())?);
     let operation = allocate_operation(&root).map_err(|error| error.to_string())?;
     let preparation = (|| {
         write_new(&operation.join(MARKER), MARKER_CONTENT.as_bytes())?;
@@ -217,9 +215,7 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
         from: current.to_owned(),
         to: target.to_owned(),
     });
-    if let Some(warning) = outcome.cleanup_warning {
-        output::print_warning(&warning);
-    }
+    output::print_warnings(&outcome.warnings);
     Ok(())
 }
 
@@ -263,17 +259,18 @@ fn verify_candidate(root: &Path, executable: &Path, state: &Value) -> Result<(),
 fn cleanup_after_child(root: &Path, operation: &Path) {
     let result = acquire_exclusive_lock(root).and_then(|_lock| cleanup_operation(root, operation));
     if let Err(error) = result {
-        output::print_warning(&format!(
-            "update cleanup pending at {}: {error}; rerun `verslot setup`",
-            operation.display()
-        ));
+        output::print_warnings(&[CleanupWarning::Update {
+            path: operation.display().to_string(),
+            error: error.to_string(),
+            after_child: true,
+        }]);
     }
 }
 
-pub(crate) fn cleanup_pending(root: &Path) -> io::Result<Option<String>> {
+pub(crate) fn cleanup_pending(root: &Path) -> io::Result<Vec<CleanupWarning>> {
     let temporary = root.join("tmp");
     match fs::symlink_metadata(&temporary) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
         Ok(_) => real_directory(root, &temporary)?,
     }
@@ -291,10 +288,14 @@ pub(crate) fn cleanup_pending(root: &Path) -> io::Result<Option<String>> {
             Ok(_) => {}
         }
         if let Err(error) = cleanup_operation(root, &operation) {
-            warnings.push(format!("update cleanup pending at {}: {error}; close related processes and rerun `verslot setup`", operation.display()));
+            warnings.push(CleanupWarning::Update {
+                path: operation.display().to_string(),
+                error: error.to_string(),
+                after_child: false,
+            });
         }
     }
-    Ok((!warnings.is_empty()).then(|| warnings.join("\n")))
+    Ok(warnings)
 }
 
 fn validate_operation(root: &Path, operation: &Path) -> io::Result<()> {

@@ -1,7 +1,7 @@
 use std::io::{self, IsTerminal};
 use std::path::Path;
 
-use crate::commands::CommandOutcome;
+use crate::commands::{CleanupWarning, CommandOutcome};
 use crate::target::Target;
 use crate::terminal::logger::{self, Style, Symbol};
 
@@ -85,23 +85,69 @@ fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String 
     logger::message_lines(symbol, &summary, &[], &[], color)
 }
 
-pub(crate) fn print_warning(message: &str) {
+pub(crate) fn print_warnings(warnings: &[CleanupWarning]) {
+    if warnings.is_empty() {
+        return;
+    }
+    let terminal = io::stderr().is_terminal();
+    if terminal && io::stdout().is_terminal() {
+        eprintln!();
+    }
     eprint!(
         "{}",
-        warning_lines(
-            message,
-            io::stderr().is_terminal(),
-            logger::stderr_color_enabled()
-        )
+        warning_lines(warnings, terminal, logger::stderr_color_enabled())
     );
 }
 
-fn warning_lines(message: &str, terminal: bool, color: bool) -> String {
-    if terminal {
-        logger::message_lines(Symbol::Warning, message, &[], &[], color)
-    } else {
-        logger::format_lines(Symbol::None, &format!("warning: {message}\n"), false)
+fn warning_lines(warnings: &[CleanupWarning], terminal: bool, color: bool) -> String {
+    if !terminal {
+        let message = warnings
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        return logger::format_lines(Symbol::None, &format!("warning: {message}\n"), false);
     }
+    let command = Style::Cyan.paint("verslot setup", color);
+    let mut blocks = Vec::new();
+    let mut updates = Vec::new();
+    for warning in warnings {
+        match warning {
+            CleanupWarning::PreviousShim { path, error, code } => {
+                // These codes come from the Windows-only blocked-file check.
+                let reason = match code {
+                    Some(5) => "Access denied (os error 5)",
+                    Some(32) => "Sharing violation (os error 32)",
+                    Some(33) => "Lock violation (os error 33)",
+                    _ => error,
+                };
+                blocks.push(logger::message_lines(
+                    Symbol::Warning,
+                    "Could not remove an old shim",
+                    &[reason, path],
+                    &[
+                        "Close related processes and check file permissions.",
+                        &format!("Run {command} from the installed executable."),
+                    ],
+                    color,
+                ));
+            }
+            CleanupWarning::Update { path, error, .. } => {
+                updates.push(error.as_str());
+                updates.push(path.as_str());
+            }
+        }
+    }
+    if !updates.is_empty() {
+        blocks.push(logger::message_lines(
+            Symbol::Warning,
+            "Could not clean up update files",
+            &updates,
+            &[&format!("Close related processes and run {command}.")],
+            color,
+        ));
+    }
+    blocks.join("\n")
 }
 
 // Only list needs a status column. In current, every row is selected.
@@ -181,25 +227,65 @@ fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) 
 }
 
 pub(crate) fn print_error(error: &str) {
-    eprint!("{}", error_lines(error, logger::stderr_color_enabled()));
+    eprint!(
+        "{}",
+        error_lines(
+            error,
+            io::stderr().is_terminal(),
+            logger::stderr_color_enabled()
+        )
+    );
 }
 
-fn error_lines(error: &str, color: bool) -> String {
-    logger::format_lines(
-        Symbol::Error,
-        &format!("{}\n", format_diagnostic(error, color)),
-        color,
-    )
+enum Diagnostic<'a> {
+    Message(&'a str),
+    Failure(String, &'a str),
+    Recovery(String, String),
 }
 
-fn format_diagnostic(error: &str, color: bool) -> String {
-    let label = Style::Red.paint("error:", color);
-    format!("{label} {}", format_error(error))
+fn error_lines(error: &str, terminal: bool, color: bool) -> String {
+    if !terminal {
+        return logger::format_lines(
+            Symbol::Error,
+            &format!("error: {}\n", format_error(error)),
+            false,
+        );
+    }
+    match diagnose(error, true) {
+        Diagnostic::Message(text) => logger::message_lines(Symbol::Error, text, &[], &[], color),
+        Diagnostic::Failure(mut title, reason) => {
+            if let Some(first) = title.get_mut(..1) {
+                first.make_ascii_uppercase();
+            }
+            logger::message_lines(Symbol::Error, &title, &[reason], &[], color)
+        }
+        Diagnostic::Recovery(title, hint) => {
+            // Only highlight commands in known recovery text, never in arbitrary OS errors.
+            let hint = match hint.split_once('`').and_then(|(before, rest)| {
+                rest.split_once('`')
+                    .map(|(command, after)| (before, command, after))
+            }) {
+                Some((before, command, after)) => {
+                    format!("{before}{}{after}", Style::Cyan.paint(command, color))
+                }
+                None => hint,
+            };
+            logger::message_lines(Symbol::Error, &title, &[], &[&hint], color)
+        }
+    }
 }
 
 fn format_error(error: &str) -> String {
+    match diagnose(error, false) {
+        Diagnostic::Message(text) => text.to_owned(),
+        Diagnostic::Failure(title, reason) => format!("{title}\n  {reason}"),
+        Diagnostic::Recovery(title, hint) => format!("{title}\n{hint}"),
+    }
+}
+
+fn diagnose(error: &str, terminal: bool) -> Diagnostic<'_> {
     let Some((operation, reason)) = error.split_once(": ") else {
-        return error.to_owned();
+        return Diagnostic::Message(error);
     };
     let is_shim = crate::shim::COMMANDS[1..]
         .iter()
@@ -214,25 +300,52 @@ fn format_error(error: &str) -> String {
             )
         )
     {
-        return reason.to_owned();
+        return match reason.split_once('\n') {
+            Some((title, hint)) => Diagnostic::Recovery(title.to_owned(), hint.to_owned()),
+            None => Diagnostic::Message(reason),
+        };
     }
     if let Some(target) = operation.strip_prefix("use ")
         && reason == format!("not installed: {target}")
     {
-        return format!("{target} is not installed\nRun `verslot install {target}` first.");
+        return Diagnostic::Recovery(
+            format!("{target} is not installed"),
+            format!("Run `verslot install {target}` first."),
+        );
     }
     if let Some(target) = operation.strip_prefix("uninstall ")
         && reason == format!("cannot uninstall current version: {target}")
     {
         let tool = target.split_once('@').map_or(target, |(tool, _)| tool);
-        return format!(
-            "{target} is currently selected\nSelect another version or run `verslot unuse {tool}` before uninstalling."
+        return Diagnostic::Recovery(
+            format!("{target} is currently selected"),
+            format!("Select another version or run `verslot unuse {tool}` before uninstalling."),
         );
     }
     // Keep committed-operation and cleanup diagnostics intact: they describe actual state.
+    if terminal {
+        if let Some(target) = operation.strip_prefix("install ")
+            && let Some(detail) =
+                reason.strip_prefix("installation succeeded but cleanup failed at ")
+        {
+            return Diagnostic::Failure(
+                format!("Installation succeeded for {target}, but cleanup failed"),
+                detail,
+            );
+        }
+        if let Some(target) = operation.strip_prefix("uninstall ")
+            && let Some(detail) =
+                reason.strip_prefix("installation detached but cleanup incomplete at ")
+        {
+            return Diagnostic::Failure(
+                format!("Removed {target}, but cleanup is incomplete"),
+                detail,
+            );
+        }
+    }
     if reason.contains("cleanup") || reason.contains(" is installed but command shim setup failed:")
     {
-        return format!("{operation}:\n  {reason}");
+        return Diagnostic::Failure(format!("{operation}:"), reason);
     }
     let action = if is_shim {
         format!("run {operation}")
@@ -253,7 +366,7 @@ fn format_error(error: &str) -> String {
         }
         .to_owned()
     };
-    format!("failed to {action}\n  {reason}")
+    Diagnostic::Failure(format!("failed to {action}"), reason)
 }
 
 #[cfg(test)]
@@ -271,14 +384,39 @@ mod tests {
             result_lines(result(), false, false),
             "   Already selected node@16.20.2\n"
         );
-        let warning = "cleanup pending\nTry again.";
+        let warning = [CleanupWarning::PreviousShim {
+            path: r"C:\.shims-previous\verslot.exe".into(),
+            error: "拒绝访问。 (os error 5)".into(),
+            code: Some(5),
+        }];
         assert_eq!(
-            warning_lines(warning, true, false),
-            "⚠  cleanup pending\n   Try again.\n"
+            warning_lines(&warning, true, false),
+            concat!(
+                "⚠  Could not remove an old shim\n   Access denied (os error 5)\n",
+                "   C:\\.shims-previous\\verslot.exe\n\n",
+                "   Close related processes and check file permissions.\n",
+                "   Run verslot setup from the installed executable.\n"
+            )
         );
         assert_eq!(
-            warning_lines(warning, false, false),
-            "   warning: cleanup pending\n   Try again.\n"
+            warning_lines(&warning, false, false),
+            concat!(
+                "   warning: previous shim cleanup is pending at C:\\.shims-previous\\verslot.exe (拒绝访问。 (os error 5)).\n",
+                "   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n"
+            )
+        );
+    }
+
+    #[test]
+    fn update_warnings_share_one_hint_and_keep_each_path() {
+        let warnings = ["first", "second"].map(|path| CleanupWarning::Update {
+            path: path.into(),
+            error: "busy".into(),
+            after_child: false,
+        });
+        assert_eq!(
+            warning_lines(&warnings, true, false),
+            "⚠  Could not clean up update files\n   busy\n   first\n   busy\n   second\n\n   Close related processes and run verslot setup.\n"
         );
     }
 
@@ -363,15 +501,35 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_color_only_the_error_label() {
+    fn terminal_errors_distinguish_details_from_recovery_commands() {
         let error = "install node@22.0.0: permission denied";
         assert_eq!(
-            format_diagnostic(error, false),
-            "error: failed to install node@22.0.0\n  permission denied"
+            error_lines(error, false, false),
+            "✘  error: failed to install node@22.0.0\n     permission denied\n"
         );
         assert_eq!(
-            format_diagnostic(error, true),
-            "\x1b[31merror:\x1b[0m failed to install node@22.0.0\n  permission denied"
+            error_lines(error, true, true),
+            "\x1b[31m✘ \x1b[0m Failed to install node@22.0.0\n   \x1b[90mpermission denied\x1b[0m\n"
+        );
+        assert_eq!(
+            error_lines("use node@22.0.0: not installed: node@22.0.0", true, true),
+            "\x1b[31m✘ \x1b[0m node@22.0.0 is not installed\n\n   Run \x1b[36mverslot install node@22.0.0\x1b[0m first.\n"
+        );
+        assert_eq!(
+            error_lines(
+                "install node@22.0.0: installation succeeded but cleanup failed at C:\\tmp: busy",
+                true,
+                false
+            ),
+            "✘  Installation succeeded for node@22.0.0, but cleanup failed\n   C:\\tmp: busy\n"
+        );
+        assert_eq!(
+            error_lines(
+                "uninstall node@22.0.0: installation detached but cleanup incomplete at C:\\tmp: busy",
+                true,
+                false
+            ),
+            "✘  Removed node@22.0.0, but cleanup is incomplete\n   C:\\tmp: busy\n"
         );
     }
 

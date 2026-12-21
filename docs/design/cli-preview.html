@@ -98,11 +98,14 @@ pre{font-size:var(--size,14px)}
     "install": {
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
     },
+    "install-cleanup-error": {
+      "stderr": "\u001b[31m✘ \u001b[0m Installation succeeded for node@16.20.2, but cleanup failed\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\tmp\\install-123: Access denied (os error 5)\u001b[0m\n"
+    },
     "install-existing": {
       "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already installed\n"
     },
     "install-warning": {
-      "stderr": "\u001b[33m⚠ \u001b[0m previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
+      "stderr": "\u001b[33m⚠ \u001b[0m Could not remove an old shim\n   \u001b[90mAccess denied (os error 5)\u001b[0m\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe\u001b[0m\n\n   Close related processes and check file permissions.\n   Run \u001b[36mverslot setup\u001b[0m from the installed executable.\n",
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
     },
     "list": {
@@ -133,13 +136,13 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "shim-missing": {
-      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
+      "stderr": "\u001b[31m✘ \u001b[0m No Node.js version selected.\n\n   Run \u001b[36mverslot use node@\u003cversion>\u001b[0m to select an installed version.\n"
     },
     "uninstall": {
       "stdout": "\u001b[32m✔ \u001b[0m Uninstalled node@16.20.2\n"
     },
     "uninstall-selected": {
-      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m node@16.20.2 is currently selected\n   Select another version or run `verslot unuse node` before uninstalling.\n"
+      "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is currently selected\n\n   Select another version or run \u001b[36mverslot unuse node\u001b[0m before uninstalling.\n"
     },
     "unuse": {
       "stdout": "\u001b[32m✔ \u001b[0m Unselected node\n"
@@ -154,7 +157,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already selected\n"
     },
     "use-missing": {
-      "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
+      "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is not installed\n\n   Run \u001b[36mverslot install node@16.20.2\u001b[0m first.\n"
     }
   },
   "plain": {
@@ -170,11 +173,14 @@ pre{font-size:var(--size,14px)}
     "install": {
       "stdout": "✔  Installed node@16.20.2\n"
     },
+    "install-cleanup-error": {
+      "stderr": "✘  Installation succeeded for node@16.20.2, but cleanup failed\n   C:\\Users\\admin\\AppData\\Local\\verslot\\tmp\\install-123: Access denied (os error 5)\n"
+    },
     "install-existing": {
       "stdout": "○  node@16.20.2 is already installed\n"
     },
     "install-warning": {
-      "stderr": "⚠  previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
+      "stderr": "⚠  Could not remove an old shim\n   Access denied (os error 5)\n   C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe\n\n   Close related processes and check file permissions.\n   Run verslot setup from the installed executable.\n",
       "stdout": "✔  Installed node@16.20.2\n"
     },
     "list": {
@@ -205,13 +211,13 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "shim-missing": {
-      "stderr": "✘  error: No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
+      "stderr": "✘  No Node.js version selected.\n\n   Run verslot use node@\u003cversion> to select an installed version.\n"
     },
     "uninstall": {
       "stdout": "✔  Uninstalled node@16.20.2\n"
     },
     "uninstall-selected": {
-      "stderr": "✘  error: node@16.20.2 is currently selected\n   Select another version or run `verslot unuse node` before uninstalling.\n"
+      "stderr": "✘  node@16.20.2 is currently selected\n\n   Select another version or run verslot unuse node before uninstalling.\n"
     },
     "unuse": {
       "stdout": "✔  Unselected node\n"
@@ -226,7 +232,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "○  node@16.20.2 is already selected\n"
     },
     "use-missing": {
-      "stderr": "✘  error: node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
+      "stderr": "✘  node@16.20.2 is not installed\n\n   Run verslot install node@16.20.2 first.\n"
     }
   }
 }
@@ -240,6 +246,7 @@ const installed='Installed '+target
 // Stable fragment, navigation group, title, invocation, output kind, text and optional hint.
 const scenes=[
 ['install-warning','Install & setup','Cleanup pending','install '+target,'warn',installed],
+['install-cleanup-error',null,'Cleanup failed','install '+target,'err','Installation succeeded for '+target+', but cleanup failed'],
 ['install',null,'Install successful','install '+target,'ok',installed],
 ['install-existing',null,'Already installed','install '+target,'info',target+' is already installed'],
 ['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
@@ -288,7 +295,7 @@ function rustOutput(id,stream){
  const mode=document.body.classList.contains('mono')?'plain':'ansi'
  const key=id==='setup'&&$('platform').value==='Unix'?'setup-unix':id
  const sample=snapshots[mode][key]
- const text=stream==='all'?(sample.stderr??'')+(sample.stdout??''):sample[stream]
+ const text=stream==='all'?[sample.stdout,sample.stderr].filter(Boolean).join('\n'):sample[stream]
  // Only interpret the paired SGR spans emitted by the CLI. Escape all snapshot text.
  return esc(text.replace(/\n$/,'')).replace(/\x1b\[([\d;]+)m([^\x1b]*)\x1b\[0m/g,(_,code,body)=>{
   const style=ansiStyles[code]
@@ -314,6 +321,7 @@ function designOutput(item,stream){
  ].join('\n')
  if(type==='progress')return paint('cmd','⠋')+'  '+msg
  if(type==='remote')return indent(msg)
+ if(id==='install-cleanup-error')return status.err+'  '+esc(msg)+'\n'+indent(paint('dim',root+'\\tmp\\install-123: Access denied (os error 5)'))
  if(type==='list'||type==='data')return inventory(type==='data')
  const success=status.ok+'  '+esc(msg)
  if(type==='warn'){
@@ -408,6 +416,7 @@ function draw(){
  if(mode!=='design')card(item,false,$('stream').value)
  $('note').textContent={
   'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
+  'install-cleanup-error':'The installation was committed. Cleaning up its temporary directory failed, so the command exited with an error.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
   list:'The Status column shows "current" for each selected version and stays blank for other versions.',
   current:'Only selected versions appear here, so the Status column is omitted.',
