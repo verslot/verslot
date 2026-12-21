@@ -1,7 +1,8 @@
+use std::io::{self, IsTerminal};
 use std::path::Path;
 
 use crate::target::Target;
-use crate::terminal::logger::{self, Symbol};
+use crate::terminal::logger::{self, Style, Symbol};
 
 #[cfg(test)]
 mod snapshots;
@@ -24,16 +25,42 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
 }
 
 pub(crate) fn print_result(message: &str) {
-    print!("{}", result_lines(message, logger::stdout_color_enabled()));
+    print!(
+        "{}",
+        result_lines(
+            message,
+            io::stdout().is_terminal(),
+            logger::stdout_color_enabled()
+        )
+    );
 }
 
-fn result_lines(message: &str, color: bool) -> String {
-    let symbol = if message.starts_with("already ") {
-        Symbol::None
-    } else {
-        Symbol::Success
+fn result_lines(message: &str, terminal: bool, color: bool) -> String {
+    let symbol = match (message.starts_with("already "), terminal) {
+        (true, true) => Symbol::Info,
+        (true, false) => Symbol::None,
+        (false, _) => Symbol::Success,
     };
-    logger::format_lines(symbol, &format!("{}\n", format_result(message)), color)
+    logger::message_lines(symbol, &format_result(message), &[], &[], color)
+}
+
+pub(crate) fn print_warning(message: &str) {
+    eprint!(
+        "{}",
+        warning_lines(
+            message,
+            io::stderr().is_terminal(),
+            logger::stderr_color_enabled()
+        )
+    );
+}
+
+fn warning_lines(message: &str, terminal: bool, color: bool) -> String {
+    if terminal {
+        logger::message_lines(Symbol::Warning, message, &[], &[], color)
+    } else {
+        logger::format_lines(Symbol::None, &format!("warning: {message}\n"), false)
+    }
 }
 
 fn format_result(message: &str) -> String {
@@ -44,51 +71,44 @@ fn format_result(message: &str) -> String {
     message
 }
 
-pub(crate) fn print_list(installations: &[Target], selected: &[Target], terminal: bool) {
-    logger::print_stdout(
-        Symbol::None,
-        &format_list(
-            installations,
-            selected,
-            terminal,
-            logger::stdout_color_enabled(),
-        ),
+// Only list needs a status column. In current, every row is selected.
+pub(crate) fn print_inventory(rows: &[Target], selections: Option<&[Target]>, terminal: bool) {
+    print!(
+        "{}",
+        inventory_lines(rows, selections, terminal, logger::stdout_color_enabled())
     );
 }
 
-fn format_list(
-    installations: &[Target],
-    selected: &[Target],
+fn inventory_lines(
+    rows: &[Target],
+    selections: Option<&[Target]>,
     terminal: bool,
     color: bool,
 ) -> String {
     if !terminal {
-        return installations
-            .iter()
-            .map(|target| format!("{target}\n"))
-            .collect();
+        let records: String = rows.iter().map(|target| format!("{target}\n")).collect();
+        return logger::format_lines(Symbol::None, &records, false);
     }
-    if installations.is_empty() {
-        return "No tools installed yet.\nRun `verslot install <tool>@<version>` to get started.\n"
-            .to_owned();
+    if rows.is_empty() {
+        if selections.is_none() {
+            return logger::message_lines(Symbol::Info, "No tools selected.", &[], &[], color);
+        }
+        let command = Style::Cyan.paint("verslot install <tool>@<version>", color);
+        return logger::message_lines(
+            Symbol::Info,
+            "No tools installed yet.",
+            &[],
+            &[&format!("Run {command} to get started.")],
+            color,
+        );
     }
-    inventory_table(installations, Some(selected), color)
+    logger::format_lines(
+        Symbol::None,
+        &inventory_table(rows, selections, color),
+        color,
+    )
 }
 
-pub(crate) fn format_current(selected: &[Target], terminal: bool, color: bool) -> String {
-    if !terminal {
-        return selected
-            .iter()
-            .map(|target| format!("{target}\n"))
-            .collect();
-    }
-    if selected.is_empty() {
-        return "No tools selected.\n".to_owned();
-    }
-    inventory_table(selected, None, color)
-}
-
-// Only list needs a status column. In current, every row is selected.
 fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) -> String {
     let tool_width = rows
         .iter()
@@ -110,11 +130,8 @@ fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) 
     } else {
         format!("{:<tool_width$}    Version", "Tool")
     };
-    let mut output = if color {
-        format!("\x1b[3;35m{header}\x1b[0m\n")
-    } else {
-        format!("{header}\n")
-    };
+    let mut output = Style::TableHeader.paint(&header, color);
+    output.push('\n');
     for target in rows {
         let tool = target.tool.to_string();
         let selected = selections.is_none_or(|items| items.contains(target));
@@ -122,17 +139,10 @@ fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) 
         if selected && selections.is_some() {
             version = format!("{version:<version_width$}    current");
         }
-        if color {
-            output.push_str(&format!("\x1b[36m{tool:<tool_width$}\x1b[0m    "));
-        } else {
-            output.push_str(&format!("{tool:<tool_width$}    "));
-        }
-        if color && selected {
-            output.push_str(&format!("\x1b[32m{version}\x1b[0m\n"));
-        } else {
-            output.push_str(&version);
-            output.push('\n');
-        }
+        output.push_str(&Style::Cyan.paint(&format!("{tool:<tool_width$}"), color));
+        output.push_str("    ");
+        output.push_str(&Style::Green.paint(&version, color && selected));
+        output.push('\n');
     }
     output
 }
@@ -150,11 +160,7 @@ fn error_lines(error: &str, color: bool) -> String {
 }
 
 fn format_diagnostic(error: &str, color: bool) -> String {
-    let label = if color {
-        "\x1b[31merror:\x1b[0m"
-    } else {
-        "error:"
-    };
+    let label = Style::Red.paint("error:", color);
     format!("{label} {}", format_error(error))
 }
 
@@ -220,6 +226,28 @@ fn format_error(error: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unchanged_results_and_warnings_keep_redirected_text() {
+        let result = "already selected node@16.20.2";
+        assert_eq!(
+            result_lines(result, true, false),
+            "○  Already selected node@16.20.2\n"
+        );
+        assert_eq!(
+            result_lines(result, false, false),
+            "   Already selected node@16.20.2\n"
+        );
+        let warning = "cleanup pending\nTry again.";
+        assert_eq!(
+            warning_lines(warning, true, false),
+            "⚠  cleanup pending\n   Try again.\n"
+        );
+        assert_eq!(
+            warning_lines(warning, false, false),
+            "   warning: cleanup pending\n   Try again.\n"
+        );
+    }
 
     #[cfg(windows)]
     #[test]
@@ -315,7 +343,7 @@ mod tests {
             "yarn@4.9.2".parse().unwrap(),
         ];
         assert_eq!(
-            format_list(&installations, &installations[1..], true, false),
+            inventory_table(&installations, Some(&installations[1..]), false),
             concat!(
                 "Tool    Version     Status\n",
                 "node    18.18.0\n",
@@ -332,7 +360,7 @@ mod tests {
             "node@24.20.0".parse::<Target>().unwrap(),
         ];
         assert_eq!(
-            format_list(&installations, &installations[1..], true, true),
+            inventory_table(&installations, Some(&installations[1..]), true),
             concat!(
                 "\x1b[3;35mTool    Version    Status\x1b[0m\n",
                 "\x1b[36mnode\x1b[0m    18.18.0\n",
@@ -345,7 +373,7 @@ mod tests {
     fn list_without_selection_keeps_status_blank() {
         let target: Target = "node@22.0.0".parse().unwrap();
         assert_eq!(
-            format_list(&[target], &[], true, true),
+            inventory_table(&[target], Some(&[]), true),
             concat!(
                 "\x1b[3;35mTool    Version    Status\x1b[0m\n",
                 "\x1b[36mnode\x1b[0m    22.0.0\n",
@@ -360,33 +388,38 @@ mod tests {
             "node@24.20.0".parse::<Target>().unwrap(),
         ];
         assert_eq!(
-            format_list(&installations, &installations[1..], false, true),
-            "node@18.18.0\nnode@24.20.0\n"
+            inventory_lines(&installations, Some(&installations[1..]), false, true),
+            "   node@18.18.0\n   node@24.20.0\n"
         );
     }
 
     #[test]
     fn empty_terminal_list_offers_installation_guidance() {
-        for color in [false, true] {
-            assert_eq!(
-                format_list(&[], &[], true, color),
-                "No tools installed yet.\nRun `verslot install <tool>@<version>` to get started.\n"
-            );
-            assert_eq!(format_list(&[], &[], false, color), "");
-        }
+        assert_eq!(
+            inventory_lines(&[], Some(&[]), true, false),
+            "○  No tools installed yet.\n\n   Run verslot install <tool>@<version> to get started.\n"
+        );
+        assert_eq!(
+            inventory_lines(&[], Some(&[]), true, true),
+            "\x1b[36m○ \x1b[0m No tools installed yet.\n\n   Run \x1b[36mverslot install <tool>@<version>\x1b[0m to get started.\n"
+        );
+        assert_eq!(inventory_lines(&[], Some(&[]), false, true), "");
     }
 
     #[test]
     fn current_omits_status_and_colors_selected_versions() {
         let target: Target = "node@22.0.0".parse().unwrap();
-        assert_eq!(format_current(&[], true, false), "No tools selected.\n");
-        assert_eq!(format_current(&[], false, false), "");
         assert_eq!(
-            format_current(&[target], true, false),
+            inventory_lines(&[], None, true, false),
+            "○  No tools selected.\n"
+        );
+        assert_eq!(inventory_lines(&[], None, false, false), "");
+        assert_eq!(
+            inventory_table(&[target], None, false),
             "Tool    Version\nnode    22.0.0\n"
         );
         assert_eq!(
-            format_current(&[target], true, true),
+            inventory_table(&[target], None, true),
             concat!(
                 "\x1b[3;35mTool    Version\x1b[0m\n",
                 "\x1b[36mnode\x1b[0m    \x1b[32m22.0.0\x1b[0m\n",
@@ -398,12 +431,12 @@ mod tests {
     fn same_numbered_tools_have_independent_selection_colors_and_current_rows() {
         let node: Target = "node@4.9.2".parse().unwrap();
         let yarn: Target = "yarn@4.9.2".parse().unwrap();
-        let output = format_list(&[node, yarn], &[yarn], true, true);
+        let output = inventory_table(&[node, yarn], Some(&[yarn]), true);
         assert!(output.contains("\x1b[36mnode\x1b[0m    4.9.2\n"));
         assert!(output.contains("\x1b[36myarn\x1b[0m    \x1b[32m4.9.2      current"));
         assert_eq!(
-            format_current(&[node, yarn], false, true),
-            "node@4.9.2\nyarn@4.9.2\n"
+            inventory_lines(&[node, yarn], None, false, true),
+            "   node@4.9.2\n   yarn@4.9.2\n"
         );
     }
 

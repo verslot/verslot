@@ -205,10 +205,7 @@ fn create_installed_tool_shims(root: &Path, target: &Target) -> Result<(), Strin
             )
         })?;
     if let Some(warning) = outcome.cleanup_warning {
-        crate::terminal::logger::print_stderr(
-            crate::terminal::logger::Symbol::None,
-            &format!("warning: {warning}\n"),
-        );
+        crate::terminal::output::print_warning(&warning);
     }
     Ok(())
 }
