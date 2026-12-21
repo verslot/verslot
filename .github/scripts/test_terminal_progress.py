@@ -74,5 +74,27 @@ class ReporterOutputTests(unittest.TestCase):
                 self.check(mode, output)
 
 
+class InstallationOutputTests(unittest.TestCase):
+    def test_requires_both_install_and_duplicate_results(self):
+        installed = "✔  Installed node@22.0.0\n"
+        duplicate = "   Already installed node@22.0.0\n"
+        stderr = (
+            "Preparing node@22.0.0\nDownloading node@22.0.0\n"
+            "Downloaded 100 B/100 B (100%)\nDownloaded 100 B\n"
+            "Downloaded node@22.0.0 100 B\nInstalling node@22.0.0\n"
+            "expected invalid archive failure: invalid archive\n" * 2
+        )
+        for mode in ["pty", "redirected"]:
+            with self.subTest(mode=mode):
+                progress = ("⠋\r\x1b[2K" if mode == "pty" else "") + stderr
+                stdout = (installed + duplicate) * 2 + "1 passed; 0 failed"
+                checker.check_output(checker.TESTS[1], mode, stdout, progress)
+                for missing in [installed, duplicate]:
+                    with self.assertRaisesRegex(AssertionError, "duplicate results"):
+                        checker.check_output(
+                            checker.TESTS[1], mode, stdout.replace(missing, "", 1), progress
+                        )
+
+
 if __name__ == "__main__":
     unittest.main()

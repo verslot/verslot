@@ -10,25 +10,22 @@ const START: &str = r#"<script id="rust-output" type="application/json">"#;
 const END: &str = "</script>";
 
 fn samples(color: bool) -> Value {
+    use CommandOutcome::*;
     let node: Target = "node@16.20.2".parse().unwrap();
     let yarn: Target = "yarn@4.9.2".parse().unwrap();
     let selected = [node, yarn];
     let installed = [node, "node@18.18.0".parse().unwrap(), yarn];
     let plain = |text: &str| logger::format_lines(Symbol::None, text, color);
-    let result = |text: &str| result_lines(text, true, color);
+    let result = |outcome| result_lines(outcome, true, color);
     let error = |text: &str| error_lines(text, color);
-    let setup = |directory: &str| {
-        result(&format!(
-            "configured shims at {directory}\nPut this directory first on PATH, then open a new terminal."
-        ))
-    };
+    let setup = |directory: &str| result(Configured(directory.into()));
 
     // Fix the OS message and path so this Windows example also renders on Unix.
     let warning = shim_cleanup_warning(
         Path::new(r"C:\Users\admin\AppData\Local\verslot\.shims-previous\verslot.exe"),
         &io::Error::other("Access is denied. (os error 5)"),
     );
-    let success = result("installed node@16.20.2");
+    let success = result(Installed(node));
     let mut remote = Vec::new();
     for version in ["v16.20.2", "v16.20.1", "v16.20.0"] {
         logger::write_plain_line(&mut remote, version).unwrap();
@@ -39,23 +36,26 @@ fn samples(color: bool) -> Value {
             "stderr": warning_lines(&warning, true, color),
             "stdout": success,
         },
-        "install-existing": {"stdout": result("already installed node@16.20.2")},
+        "install-existing": {"stdout": result(AlreadyInstalled(node))},
         "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims")},
         "setup-unix": {"stdout": setup("/home/admin/.verslot/shims")},
-        "use": {"stdout": result("selected node@16.20.2")},
-        "use-existing": {"stdout": result("already selected node@16.20.2")},
-        "unuse": {"stdout": result("unselected node")},
+        "use": {"stdout": result(Selected(node))},
+        "use-existing": {"stdout": result(AlreadySelected(node))},
+        "unuse": {"stdout": result(Unselected(node.tool))},
+        "unuse-empty": {"stdout": result(AlreadyUnselected(node.tool))},
         "use-missing": {"stderr": error("use node@16.20.2: not installed: node@16.20.2")},
         "list": {"stdout": inventory_lines(&installed, Some(&selected), true, color)},
         "list-empty": {"stdout": inventory_lines(&[], Some(&[]), true, color)},
         "current": {"stdout": inventory_lines(&selected, None, true, color)},
         "current-empty": {"stdout": inventory_lines(&[], None, true, color)},
-        "uninstall": {"stdout": result("uninstalled node@16.20.2")},
+        "uninstall": {"stdout": result(Uninstalled(node))},
         "uninstall-selected": {"stderr": error("uninstall node@16.20.2: cannot uninstall current version: node@16.20.2")},
         "shim-missing": {"stderr": error("node: No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.")},
         "remote": {"stdout": String::from_utf8(remote).unwrap()},
         "doctor": {"stdout": plain("No issues found.\n")},
-        "self-update": {"stdout": result("current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)")},
+        "self-update": {"stdout": result(NoUpdate { current: "0.10.1".into(), latest: "0.10.1".into() })},
+        "self-newer": {"stdout": result(NoUpdate { current: "0.10.1".into(), latest: "0.10.0".into() })},
+        "self-updated": {"stdout": result(Updated { from: "0.10.0".into(), to: "0.10.1".into() })},
         "progress": {"stderr": spinner_frame("Preparing node@18")},
     })
 }

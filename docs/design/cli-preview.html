@@ -99,7 +99,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
     },
     "install-existing": {
-      "stdout": "\u001b[36m○ \u001b[0m Already installed node@16.20.2\n"
+      "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already installed\n"
     },
     "install-warning": {
       "stderr": "\u001b[33m⚠ \u001b[0m previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
@@ -117,14 +117,20 @@ pre{font-size:var(--size,14px)}
     "remote": {
       "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
     },
+    "self-newer": {
+      "stdout": "\u001b[36m○ \u001b[0m Verslot v0.10.1 is newer than the latest stable release v0.10.0\n"
+    },
     "self-update": {
-      "stdout": "\u001b[32m✔ \u001b[0m Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)\n"
+      "stdout": "\u001b[36m○ \u001b[0m Verslot v0.10.1 is up to date\n"
+    },
+    "self-updated": {
+      "stdout": "\u001b[32m✔ \u001b[0m Updated Verslot v0.10.0 -> v0.10.1\n"
     },
     "setup": {
-      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "setup-unix": {
-      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "shim-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
@@ -138,11 +144,14 @@ pre{font-size:var(--size,14px)}
     "unuse": {
       "stdout": "\u001b[32m✔ \u001b[0m Unselected node\n"
     },
+    "unuse-empty": {
+      "stdout": "\u001b[36m○ \u001b[0m No version selected for node\n"
+    },
     "use": {
       "stdout": "\u001b[32m✔ \u001b[0m Selected node@16.20.2\n"
     },
     "use-existing": {
-      "stdout": "\u001b[36m○ \u001b[0m Already selected node@16.20.2\n"
+      "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already selected\n"
     },
     "use-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m \u001b[31merror:\u001b[0m node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
@@ -162,7 +171,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Installed node@16.20.2\n"
     },
     "install-existing": {
-      "stdout": "○  Already installed node@16.20.2\n"
+      "stdout": "○  node@16.20.2 is already installed\n"
     },
     "install-warning": {
       "stderr": "⚠  previous shim cleanup is pending at C:\\Users\\admin\\AppData\\Local\\verslot\\.shims-previous\\verslot.exe (Access is denied. (os error 5)).\n   Check permissions, close related processes and rerun `verslot setup` from the installed executable.\n",
@@ -180,14 +189,20 @@ pre{font-size:var(--size,14px)}
     "remote": {
       "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
     },
+    "self-newer": {
+      "stdout": "○  Verslot v0.10.1 is newer than the latest stable release v0.10.0\n"
+    },
     "self-update": {
-      "stdout": "✔  Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)\n"
+      "stdout": "○  Verslot v0.10.1 is up to date\n"
+    },
+    "self-updated": {
+      "stdout": "✔  Updated Verslot v0.10.0 -> v0.10.1\n"
     },
     "setup": {
-      "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "setup-unix": {
-      "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "shim-missing": {
       "stderr": "✘  error: No Node.js version selected.\n   Run `verslot use node@\u003cversion>` to select an installed version.\n"
@@ -201,11 +216,14 @@ pre{font-size:var(--size,14px)}
     "unuse": {
       "stdout": "✔  Unselected node\n"
     },
+    "unuse-empty": {
+      "stdout": "○  No version selected for node\n"
+    },
     "use": {
       "stdout": "✔  Selected node@16.20.2\n"
     },
     "use-existing": {
-      "stdout": "○  Already selected node@16.20.2\n"
+      "stdout": "○  node@16.20.2 is already selected\n"
     },
     "use-missing": {
       "stderr": "✘  error: node@16.20.2 is not installed\n   Run `verslot install node@16.20.2` first.\n"
@@ -223,11 +241,12 @@ const installed='Installed '+target
 const scenes=[
 ['install-warning','Install & setup','Cleanup pending','install '+target,'warn',installed],
 ['install',null,'Install successful','install '+target,'ok',installed],
-['install-existing',null,'Already installed','install '+target,'info','Already installed '+target],
+['install-existing',null,'Already installed','install '+target,'info',target+' is already installed'],
 ['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
 ['use','Version selection','Select version','use '+target,'ok','Selected '+target],
-['use-existing',null,'Already selected','use '+target,'info','Already selected '+target],
+['use-existing',null,'Already selected','use '+target,'info',target+' is already selected'],
 ['unuse',null,'Clear selection','unuse node','ok','Unselected node'],
+['unuse-empty',null,'Already cleared','unuse node','info','No version selected for node'],
 ['use-missing',null,'Version not installed','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
 ['list','Inventory','Installed versions','list','list'],
 ['list-empty',null,'Empty list','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
@@ -238,7 +257,9 @@ const scenes=[
 ['shim-missing',null,'No Node.js selected','node -v','err','No Node.js version selected.','Run `verslot use node@<version>` to select an installed version.'],
 ['remote','Remote & maintenance','Remote versions (sample)','list-remote node','remote','v16.20.2\nv16.20.1\nv16.20.0'],
 ['doctor',null,'Health check passed','doctor','ok','No issues found.'],
-['self-update',null,'Up to date','self update','info','Current v0.10.1; latest stable v0.10.1; no update needed (no automatic downgrade)'],
+['self-update',null,'Up to date','self update','info','Verslot v0.10.1 is up to date'],
+['self-newer',null,'Newer local version','self update','info','Verslot v0.10.1 is newer than the latest stable release v0.10.0'],
+['self-updated',null,'Update completed','self update','ok','Updated Verslot v0.10.0 -> v0.10.1'],
 ['symbols','Components','Status & emphasis','','symbols'],
 ['table',null,'Table & markers','','list'],
 ['progress',null,'Install progress','install node@18','progress','Preparing node@18']
@@ -307,10 +328,8 @@ function designOutput(item,stream){
   if(stream==='stderr')return warning
   return success+'\n\n'+warning
  }
- if(id==='self-update')msg='Verslot v0.10.1 is up to date'
  if(id==='doctor')msg='No issues found'
- const summary=msg.replace(/^Already (installed|selected) (.+)$/,'$2 is already $1')
- return status[type]+'  '+esc(summary)+(tip?'\n\n'+indent(hint(tip)):'')
+ return status[type]+'  '+esc(msg)+(tip?'\n\n'+indent(hint(tip)):'')
 }
 
 const nav=$('nav'),grid=$('grid')

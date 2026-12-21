@@ -1,6 +1,7 @@
 use std::io::{self, IsTerminal};
 use std::path::Path;
 
+use crate::commands::CommandOutcome;
 use crate::target::Target;
 use crate::terminal::logger::{self, Style, Symbol};
 
@@ -24,24 +25,64 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
     display
 }
 
-pub(crate) fn print_result(message: &str) {
+pub(crate) fn print_result(outcome: CommandOutcome) {
     print!(
         "{}",
         result_lines(
-            message,
+            outcome,
             io::stdout().is_terminal(),
             logger::stdout_color_enabled()
         )
     );
 }
 
-fn result_lines(message: &str, terminal: bool, color: bool) -> String {
-    let symbol = match (message.starts_with("already "), terminal) {
-        (true, true) => Symbol::Info,
-        (true, false) => Symbol::None,
-        (false, _) => Symbol::Success,
+fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String {
+    use CommandOutcome::*;
+
+    let (symbol, summary) = match outcome {
+        Installed(target) => (Symbol::Success, format!("Installed {target}")),
+        Uninstalled(target) => (Symbol::Success, format!("Uninstalled {target}")),
+        Selected(target) => (Symbol::Success, format!("Selected {target}")),
+        Unselected(tool) => (Symbol::Success, format!("Unselected {tool}")),
+        AlreadyInstalled(target) if terminal => {
+            (Symbol::Info, format!("{target} is already installed"))
+        }
+        AlreadySelected(target) if terminal => {
+            (Symbol::Info, format!("{target} is already selected"))
+        }
+        AlreadyUnselected(tool) if terminal => {
+            (Symbol::Info, format!("No version selected for {tool}"))
+        }
+        AlreadyInstalled(target) => (Symbol::None, format!("Already installed {target}")),
+        AlreadySelected(target) => (Symbol::None, format!("Already selected {target}")),
+        AlreadyUnselected(tool) => (Symbol::None, format!("Already unselected {tool}")),
+        Configured(directory) => {
+            let summary = format!(
+                "Configured shims at {}",
+                format_path_for_display(&directory)
+            );
+            let hint = "Put this directory first on PATH, then open a new terminal.";
+            if terminal {
+                return logger::message_lines(Symbol::Success, &summary, &[], &[hint], color);
+            }
+            (Symbol::Success, format!("{summary}\n{hint}"))
+        }
+        NoUpdate { current, latest } if !terminal => (
+            Symbol::Success,
+            format!(
+                "Current v{current}; latest stable v{latest}; no update needed (no automatic downgrade)"
+            ),
+        ),
+        NoUpdate { current, latest } if current == latest => {
+            (Symbol::Info, format!("Verslot v{current} is up to date"))
+        }
+        NoUpdate { current, latest } => (
+            Symbol::Info,
+            format!("Verslot v{current} is newer than the latest stable release v{latest}"),
+        ),
+        Updated { from, to } => (Symbol::Success, format!("Updated Verslot v{from} -> v{to}")),
     };
-    logger::message_lines(symbol, &format_result(message), &[], &[], color)
+    logger::message_lines(symbol, &summary, &[], &[], color)
 }
 
 pub(crate) fn print_warning(message: &str) {
@@ -61,14 +102,6 @@ fn warning_lines(message: &str, terminal: bool, color: bool) -> String {
     } else {
         logger::format_lines(Symbol::None, &format!("warning: {message}\n"), false)
     }
-}
-
-fn format_result(message: &str) -> String {
-    let mut message = message.to_owned();
-    if let Some(first) = message.get_mut(..1) {
-        first.make_ascii_uppercase();
-    }
-    message
 }
 
 // Only list needs a status column. In current, every row is selected.
@@ -229,13 +262,13 @@ mod tests {
 
     #[test]
     fn unchanged_results_and_warnings_keep_redirected_text() {
-        let result = "already selected node@16.20.2";
+        let result = || CommandOutcome::AlreadySelected("node@16.20.2".parse().unwrap());
         assert_eq!(
-            result_lines(result, true, false),
-            "○  Already selected node@16.20.2\n"
+            result_lines(result(), true, false),
+            "○  node@16.20.2 is already selected\n"
         );
         assert_eq!(
-            result_lines(result, false, false),
+            result_lines(result(), false, false),
             "   Already selected node@16.20.2\n"
         );
         let warning = "cleanup pending\nTry again.";
@@ -279,22 +312,54 @@ mod tests {
     }
 
     #[test]
-    fn results_capitalize_without_color() {
-        for (message, expected) in [
-            ("installed node@22.0.0", "Installed node@22.0.0"),
-            ("selected node@22.0.0", "Selected node@22.0.0"),
-            ("uninstalled node@22.0.0", "Uninstalled node@22.0.0"),
-            (
-                "already installed node@22.0.0",
-                "Already installed node@22.0.0",
-            ),
-            (
-                "already selected node@22.0.0",
-                "Already selected node@22.0.0",
-            ),
-        ] {
-            assert_eq!(format_result(message), expected);
-        }
+    fn repeated_operations_are_informational_only_on_terminals() {
+        let node: Target = "node@22.0.0".parse().unwrap();
+        assert_eq!(
+            result_lines(CommandOutcome::AlreadyInstalled(node), true, true),
+            "\x1b[36m○ \x1b[0m node@22.0.0 is already installed\n"
+        );
+        assert_eq!(
+            result_lines(CommandOutcome::AlreadyInstalled(node), false, false),
+            "   Already installed node@22.0.0\n"
+        );
+        assert_eq!(
+            result_lines(CommandOutcome::AlreadyUnselected(node.tool), true, false),
+            "○  No version selected for node\n"
+        );
+    }
+
+    #[test]
+    fn setup_separates_the_path_hint_only_on_terminals() {
+        let setup = || CommandOutcome::Configured("shims".into());
+        let hint = "   Put this directory first on PATH, then open a new terminal.\n";
+        assert_eq!(
+            result_lines(setup(), true, false),
+            format!("✔  Configured shims at shims\n\n{hint}")
+        );
+        assert_eq!(
+            result_lines(setup(), false, false),
+            format!("✔  Configured shims at shims\n{hint}")
+        );
+    }
+
+    #[test]
+    fn self_update_distinguishes_a_newer_local_version_from_equality() {
+        let outcome = |latest: &str| CommandOutcome::NoUpdate {
+            current: "1.1.0".into(),
+            latest: latest.into(),
+        };
+        assert_eq!(
+            result_lines(outcome("1.1.0"), true, false),
+            "○  Verslot v1.1.0 is up to date\n"
+        );
+        assert_eq!(
+            result_lines(outcome("1.0.0"), true, false),
+            "○  Verslot v1.1.0 is newer than the latest stable release v1.0.0\n"
+        );
+        assert_eq!(
+            result_lines(outcome("1.0.0"), false, false),
+            "✔  Current v1.1.0; latest stable v1.0.0; no update needed (no automatic downgrade)\n"
+        );
     }
 
     #[test]

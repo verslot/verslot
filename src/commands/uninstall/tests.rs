@@ -66,7 +66,7 @@ impl Fixture {
         link_directory(directory, &current);
     }
 
-    fn uninstall(&self) -> Result<String, String> {
+    fn uninstall(&self) -> Result<CommandOutcome, String> {
         uninstall_at(&self.storage, &self.target(), remove_operation)
     }
 }
@@ -121,7 +121,10 @@ fn uninstall_progress_finishes_after_success_or_cleanup_failure() {
         if fail_cleanup {
             assert!(result.unwrap_err().contains("injected cleanup failure"));
         } else {
-            assert_eq!(result.unwrap(), "uninstalled node@22.0.0");
+            assert_eq!(
+                result.unwrap(),
+                CommandOutcome::Uninstalled(fixture.target())
+            );
         }
         assert!(!directory.exists());
         assert!(matches!(progress, Progress::Silent));
@@ -156,7 +159,10 @@ fn uninstall_removes_only_the_inactive_installation_and_own_operation() {
     let orphan = fixture.root().join("tmp/orphan");
     fs::create_dir_all(&orphan).unwrap();
     fs::write(orphan.join("sentinel"), b"preserved").unwrap();
-    assert_eq!(fixture.uninstall().unwrap(), "uninstalled node@22.0.0");
+    assert_eq!(
+        fixture.uninstall().unwrap(),
+        CommandOutcome::Uninstalled(fixture.target())
+    );
     assert!(!directory.exists());
     validate_installation(fixture.root(), &"node@24.0.0".parse().unwrap()).unwrap();
     assert_eq!(
@@ -394,7 +400,10 @@ fn cleanup_never_traverses_payload_links() {
     link_directory(&outside, &directory.join("payload-link"));
     let result = fixture.uninstall();
     #[cfg(unix)]
-    assert_eq!(result.unwrap(), "uninstalled node@22.0.0");
+    assert_eq!(
+        result.unwrap(),
+        CommandOutcome::Uninstalled(fixture.target())
+    );
     #[cfg(windows)]
     {
         assert!(

@@ -1,3 +1,4 @@
+use super::CommandOutcome;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -8,7 +9,7 @@ use crate::storage::mutation::{acquire_lock, allocate_operation, remove_operatio
 use crate::target::Target;
 use crate::terminal::progress::Progress;
 
-pub(crate) fn uninstall(target: &Target) -> Result<String, String> {
+pub(crate) fn uninstall(target: &Target) -> Result<CommandOutcome, String> {
     let storage = Storage::from_env().map_err(|error| format!("uninstall {target}: {error}"))?;
     uninstall_with_progress(&storage, target, &mut Progress::stderr(), remove_operation)
         .map_err(|error| format!("uninstall {target}: {error}"))
@@ -19,7 +20,7 @@ fn uninstall_with_progress(
     target: &Target,
     progress: &mut Progress<'_>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<String, String> {
+) -> Result<CommandOutcome, String> {
     progress.stage("Uninstalling");
     let result = uninstall_at(storage, target, cleanup);
     progress.finish();
@@ -31,7 +32,7 @@ fn uninstall_at(
     storage: &Storage,
     target: &Target,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<String, String> {
+) -> Result<CommandOutcome, String> {
     let not_installed = || format!("not installed: {target}");
     match fs::symlink_metadata(storage.root()) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(not_installed()),
@@ -81,7 +82,7 @@ fn uninstall_at(
     })();
     let cleanup_result = cleanup(&root, &operation);
     match (detached, cleanup_result) {
-        (Ok(()), Ok(())) => Ok(format!("uninstalled {target}")),
+        (Ok(()), Ok(())) => Ok(CommandOutcome::Uninstalled(*target)),
         (Ok(()), Err(error)) => Err(format!(
             "installation detached but cleanup incomplete at {}: {error}",
             operation.display()
