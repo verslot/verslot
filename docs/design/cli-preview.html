@@ -101,7 +101,7 @@ const scenes=[
 ['use-missing',null,'Version not installed','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
 ['list','Inventory','Installed versions','list','list'],
 ['list-empty',null,'Empty list','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
-['current',null,'Current versions','current','data',target+'\nyarn@4.9.2'],
+['current',null,'Current versions','current','data'],
 ['current-empty',null,'No selection','current','info','No tools selected.'],
 ['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
 ['uninstall',null,'Uninstall successful','uninstall '+target,'ok','Uninstalled '+target],
@@ -118,15 +118,14 @@ const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&g
 const paint=(c,s)=>'<span class="'+c+'">'+esc(s)+'</span>'
 const hint=s=>esc(s).replace(/`([^`]+)`/g,'<span class="cmd">$1</span>')
 const indent=s=>'   '+s.replaceAll('\n','\n   ')
-function inventory(design,currentOnly=false){
+function inventory(currentOnly=false){
  const rows=[['node','16.20.2',true],['node','18.18.0',false],['yarn','4.9.2',true]]
- if(!design)return indent(paint('head','Tool  Version')+'\n'+rows.map(([tool,v,on])=>paint('cmd',tool)+'  '+paint(on?'ok':'dim',v)).join('\n'))
  const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))+4
  const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
- const header=paint('inventory-head','Tool'.padEnd(toolWidth)+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Current'))
+ const header=paint('inventory-head','Tool'.padEnd(toolWidth)+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Status'))
  const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
  const lines=visible.map(([tool,version,selected])=>{
-  const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'   ●'):version
+  const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'current'):version
   return paint('cmd',tool.padEnd(toolWidth))+value
  })
  return indent([header,...lines].join('\n'))
@@ -150,8 +149,8 @@ function render(item,design,stream){
  ].join('\n')
  if(type==='progress')return paint('cmd','⠋')+'  '+msg
  if(type==='remote')return indent(msg)
- if(type==='list')return inventory(design)
- if(type==='data')return design?inventory(true,true):indent(msg)
+ if(type==='list')return inventory()
+ if(type==='data')return inventory(true)
  const success=status.ok+'  '+esc(msg)
  if(type==='warn'){
   const warning=design?[
@@ -254,8 +253,8 @@ function draw(){
  $('note').textContent={
   'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
-  list:'The dot in the Current column marks the selected version even with color disabled.',
-  current:'Only selected versions appear here, so the Current column is omitted.',
+  list:'The Status column shows "current" for each selected version and stays blank for other versions.',
+  current:'Only selected versions appear here, so the Status column is omitted.',
   progress:'This is a static frame. Check animation speed, cursor movement and refresh behavior in a real terminal.',
   symbols:'These samples illustrate the design. Select a command scenario to see them in context.'
  }[id]||''

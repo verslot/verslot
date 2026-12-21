@@ -65,42 +65,69 @@ fn format_list(
         return "No tools installed yet.\nRun `verslot install <tool>@<version>` to get started.\n"
             .to_owned();
     }
-    let tool_width = installations
+    inventory_table(installations, Some(selected), color)
+}
+
+pub(crate) fn format_current(selected: &[Target], terminal: bool, color: bool) -> String {
+    if !terminal {
+        return selected
+            .iter()
+            .map(|target| format!("{target}\n"))
+            .collect();
+    }
+    if selected.is_empty() {
+        return "No tools selected.\n".to_owned();
+    }
+    inventory_table(selected, None, color)
+}
+
+// Only list needs a status column. In current, every row is selected.
+fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) -> String {
+    let tool_width = rows
         .iter()
-        .map(|target| target.tool.to_string().len())
+        .map(|row| row.tool.to_string().len())
         .max()
         .unwrap_or(0)
         .max("Tool".len());
-    let header = format!("{:<tool_width$}  Version", "Tool");
+    let version_width = rows
+        .iter()
+        .map(|row| row.version.to_string().len())
+        .max()
+        .unwrap_or(0)
+        .max("Version".len());
+    let header = if selections.is_some() {
+        format!(
+            "{:<tool_width$}    {:<version_width$}    Status",
+            "Tool", "Version"
+        )
+    } else {
+        format!("{:<tool_width$}    Version", "Tool")
+    };
     let mut output = if color {
         format!("\x1b[3;35m{header}\x1b[0m\n")
     } else {
         format!("{header}\n")
     };
-    for target in installations {
+    for target in rows {
         let tool = target.tool.to_string();
-        let version = target.version;
+        let selected = selections.is_none_or(|items| items.contains(target));
+        let mut version = target.version.to_string();
+        if selected && selections.is_some() {
+            version = format!("{version:<version_width$}    current");
+        }
         if color {
-            let version_color = if selected.contains(target) { 32 } else { 90 };
-            output.push_str(&format!(
-                "\x1b[36m{tool:<tool_width$}\x1b[0m  \x1b[{version_color}m{version}\x1b[0m\n"
-            ));
+            output.push_str(&format!("\x1b[36m{tool:<tool_width$}\x1b[0m    "));
         } else {
-            output.push_str(&format!("{tool:<tool_width$}  {version}\n"));
+            output.push_str(&format!("{tool:<tool_width$}    "));
+        }
+        if color && selected {
+            output.push_str(&format!("\x1b[32m{version}\x1b[0m\n"));
+        } else {
+            output.push_str(&version);
+            output.push('\n');
         }
     }
     output
-}
-
-pub(crate) fn format_current(selected: &[Target], terminal: bool) -> String {
-    if selected.is_empty() && terminal {
-        "No tools selected.\n".to_owned()
-    } else {
-        selected
-            .iter()
-            .map(|target| format!("{target}\n"))
-            .collect()
-    }
 }
 
 pub(crate) fn print_error(error: &str) {
@@ -272,14 +299,20 @@ mod tests {
     }
 
     #[test]
-    fn list_shows_only_tool_and_version_columns() {
+    fn list_aligns_status_even_without_color() {
         let installations = [
             "node@18.18.0".parse::<Target>().unwrap(),
-            "node@24.20.0".parse::<Target>().unwrap(),
+            "node@24.20.10".parse().unwrap(),
+            "yarn@4.9.2".parse().unwrap(),
         ];
         assert_eq!(
             format_list(&installations, &installations[1..], true, false),
-            "Tool  Version\nnode  18.18.0\nnode  24.20.0\n"
+            concat!(
+                "Tool    Version     Status\n",
+                "node    18.18.0\n",
+                "node    24.20.10    current\n",
+                "yarn    4.9.2       current\n",
+            )
         );
     }
 
@@ -292,21 +325,21 @@ mod tests {
         assert_eq!(
             format_list(&installations, &installations[1..], true, true),
             concat!(
-                "\x1b[3;35mTool  Version\x1b[0m\n",
-                "\x1b[36mnode\x1b[0m  \x1b[90m18.18.0\x1b[0m\n",
-                "\x1b[36mnode\x1b[0m  \x1b[32m24.20.0\x1b[0m\n",
+                "\x1b[3;35mTool    Version    Status\x1b[0m\n",
+                "\x1b[36mnode\x1b[0m    18.18.0\n",
+                "\x1b[36mnode\x1b[0m    \x1b[32m24.20.0    current\x1b[0m\n",
             )
         );
     }
 
     #[test]
-    fn list_without_selection_keeps_versions_dim() {
+    fn list_without_selection_keeps_status_blank() {
         let target: Target = "node@22.0.0".parse().unwrap();
         assert_eq!(
             format_list(&[target], &[], true, true),
             concat!(
-                "\x1b[3;35mTool  Version\x1b[0m\n",
-                "\x1b[36mnode\x1b[0m  \x1b[90m22.0.0\x1b[0m\n",
+                "\x1b[3;35mTool    Version    Status\x1b[0m\n",
+                "\x1b[36mnode\x1b[0m    22.0.0\n",
             )
         );
     }
@@ -335,11 +368,21 @@ mod tests {
     }
 
     #[test]
-    fn current_decorates_only_empty_terminal_output() {
+    fn current_omits_status_and_colors_selected_versions() {
         let target: Target = "node@22.0.0".parse().unwrap();
-        assert_eq!(format_current(&[], true), "No tools selected.\n");
-        assert_eq!(format_current(&[], false), "");
-        assert_eq!(format_current(&[target], true), "node@22.0.0\n");
+        assert_eq!(format_current(&[], true, false), "No tools selected.\n");
+        assert_eq!(format_current(&[], false, false), "");
+        assert_eq!(
+            format_current(&[target], true, false),
+            "Tool    Version\nnode    22.0.0\n"
+        );
+        assert_eq!(
+            format_current(&[target], true, true),
+            concat!(
+                "\x1b[3;35mTool    Version\x1b[0m\n",
+                "\x1b[36mnode\x1b[0m    \x1b[32m22.0.0\x1b[0m\n",
+            )
+        );
     }
 
     #[test]
@@ -347,10 +390,10 @@ mod tests {
         let node: Target = "node@4.9.2".parse().unwrap();
         let yarn: Target = "yarn@4.9.2".parse().unwrap();
         let output = format_list(&[node, yarn], &[yarn], true, true);
-        assert!(output.contains("\x1b[36mnode\x1b[0m  \x1b[90m4.9.2"));
-        assert!(output.contains("\x1b[36myarn\x1b[0m  \x1b[32m4.9.2"));
+        assert!(output.contains("\x1b[36mnode\x1b[0m    4.9.2\n"));
+        assert!(output.contains("\x1b[36myarn\x1b[0m    \x1b[32m4.9.2      current"));
         assert_eq!(
-            format_current(&[node, yarn], false),
+            format_current(&[node, yarn], false, true),
             "node@4.9.2\nyarn@4.9.2\n"
         );
     }

@@ -8,13 +8,13 @@ remain authoritative for current behavior.
 
 ## Messages
 
-| Meaning | Symbol | Color |
+| Meaning | Marker | Color |
 | --- | --- | --- |
 | Completed change | ✔ | Green |
 | Information or unchanged state | ○ | Cyan |
 | Nonfatal warning | ⚠ | Yellow |
 | Failed operation | ✘ | Red |
-| Selected version in a list | ● | Green |
+| Selected version in a list | `current` | Green |
 
 Use sentence case and omit the final period on a heading. Put two spaces
 after the symbol and indent continuation lines by three cells. Use the
@@ -33,8 +33,9 @@ cyan and keep them readable without color.
 [List](cli-preview.html#list) and [current](cli-preview.html#current) share
 an italic magenta header, cyan tool names and green selected versions.
 Indent by three cells, align columns to the widest value or header and
-separate columns by four spaces. Center the dot under `Current` in the list.
-Omit that column from current. Keep unselected versions in the default color.
+separate columns by four spaces. In `list`, left-align green `current` labels
+under `Status`. Leave the status blank for unselected versions and display
+those versions in the default color. Omit the `Status` column from `current`.
 Use an informational message for empty terminal results.
 
 ## Reviewing a change
