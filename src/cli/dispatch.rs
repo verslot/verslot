@@ -1,7 +1,7 @@
 use std::io::{self, IsTerminal};
 
 use crate::cli::{self, Command};
-use crate::commands::{doctor, install, self_update, setup, uninstall};
+use crate::commands::{CommandOutcome, doctor, install, self_update, setup, uninstall};
 use crate::target::{Target, Tool};
 use crate::terminal::output;
 use crate::{inventory, remote, shim, storage};
@@ -19,10 +19,7 @@ pub fn run() -> Result<(), String> {
         Command::SelfUpdateComplete { operation } => self_update::complete(&operation),
         Command::Setup { no_downgrade } => {
             let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
-            let directory = output::format_path_for_display(&outcome.directory);
-            output::print_result(&format!(
-                "configured shims at {directory}\nPut this directory first on PATH, then open a new terminal."
-            ));
+            output::print_result(CommandOutcome::Configured(outcome.directory));
             if let Some(warning) = outcome.cleanup_warning {
                 output::print_warning(&warning);
             }
@@ -37,13 +34,11 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         Command::Install { target } => {
-            let message = install::install(&target)?;
-            output::print_result(&message);
+            output::print_result(install::install(&target)?);
             Ok(())
         }
         Command::Uninstall { target } => {
-            let message = uninstall::uninstall(&target)?;
-            output::print_result(&message);
+            output::print_result(uninstall::uninstall(&target)?);
             Ok(())
         }
         Command::Use { target } => {
@@ -52,11 +47,11 @@ pub fn run() -> Result<(), String> {
             let (resolved, changed) = storage
                 .select_requested(&target)
                 .map_err(|error| format!("use {target}: {error}"))?;
-            if changed {
-                output::print_result(&format!("selected {resolved}"));
+            output::print_result(if changed {
+                CommandOutcome::Selected(resolved)
             } else {
-                output::print_result(&format!("already selected {resolved}"));
-            }
+                CommandOutcome::AlreadySelected(resolved)
+            });
             Ok(())
         }
         Command::Unuse { tool } => {
@@ -65,11 +60,11 @@ pub fn run() -> Result<(), String> {
             let changed = storage
                 .clear_selection(tool)
                 .map_err(|error| format!("unuse {tool}: {error}"))?;
-            if changed {
-                output::print_result(&format!("unselected {tool}"));
+            output::print_result(if changed {
+                CommandOutcome::Unselected(tool)
             } else {
-                output::print_result(&format!("already unselected {tool}"));
-            }
+                CommandOutcome::AlreadyUnselected(tool)
+            });
             Ok(())
         }
         Command::List => {

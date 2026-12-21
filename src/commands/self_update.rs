@@ -5,7 +5,7 @@ use std::process::{Command, ExitStatus, Stdio};
 
 use serde_json::{Value, json};
 
-use crate::commands::setup;
+use crate::commands::{CommandOutcome, setup};
 use crate::installation::{real_directory, regular_file};
 use crate::shim::executable_name;
 use crate::storage::mutation::{
@@ -39,9 +39,10 @@ fn update_installed() -> Result<(), String> {
     let agent = download::download_agent();
     let release = match release::latest(&agent, current, target)? {
         release::Selection::Current(latest) => {
-            output::print_result(&format!(
-                "current v{current}; latest stable v{latest}; no update needed (no automatic downgrade)"
-            ));
+            output::print_result(CommandOutcome::NoUpdate {
+                current: current.to_owned(),
+                latest,
+            });
             return Ok(());
         }
         release::Selection::Update(release) => release,
@@ -212,7 +213,10 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
         "installation failed: {error}; inspect {} and {} before retrying; retained backups must not be deleted until recovery is confirmed",
         root.join("shims").display(), root.join(".shims-previous").display(),
     ))?;
-    output::print_result(&format!("updated Verslot v{current} -> v{target}"));
+    output::print_result(CommandOutcome::Updated {
+        from: current.to_owned(),
+        to: target.to_owned(),
+    });
     if let Some(warning) = outcome.cleanup_warning {
         output::print_warning(&warning);
     }

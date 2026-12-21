@@ -1,3 +1,4 @@
+use super::CommandOutcome;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -16,7 +17,7 @@ use crate::target::{Target, Tool, Version, VersionRequest};
 use crate::terminal::progress::Progress;
 use crate::tools::node::NodePlatform;
 
-pub(crate) fn install(request: &VersionRequest) -> Result<String, String> {
+pub(crate) fn install(request: &VersionRequest) -> Result<CommandOutcome, String> {
     let tool = request.tool();
     if tool == Tool::Node {
         NodePlatform::current().map_err(|error| format!("install {request}: {error}"))?;
@@ -44,7 +45,7 @@ fn install_requested_with_progress(
     fetch_versions: impl FnOnce() -> Result<Vec<Version>, String>,
     download: impl FnOnce(Version, &Path, &mut Progress<'_>) -> Result<String, String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<String, String> {
+) -> Result<CommandOutcome, String> {
     let target = if let Some(target) = request.exact() {
         target
     } else {
@@ -82,7 +83,7 @@ fn install_with_progress(
     progress: &mut Progress<'_>,
     download: impl FnOnce(Version, &Path, &mut Progress<'_>) -> Result<String, String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<String, String> {
+) -> Result<CommandOutcome, String> {
     let result = install_at(
         root,
         target,
@@ -126,7 +127,7 @@ fn install_at(
     target: &Target,
     prepare: impl FnOnce(&Path, &Path, &Path) -> Result<(), String>,
     cleanup: impl FnOnce(&Path, &Path) -> io::Result<()>,
-) -> Result<String, String> {
+) -> Result<CommandOutcome, String> {
     match target.tool {
         Tool::Node => {
             NodePlatform::current()?;
@@ -152,7 +153,7 @@ fn install_at(
                 format!("existing destination is not a complete installation: {error}")
             })?;
             create_installed_tool_shims(&root, target)?;
-            return Ok(format!("already installed {target}"));
+            return Ok(CommandOutcome::AlreadyInstalled(*target));
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("inspect destination: {error}")),
@@ -181,7 +182,7 @@ fn install_at(
     match (result, cleanup_result) {
         (Ok(()), Ok(())) => {
             create_installed_tool_shims(&root, target)?;
-            Ok(format!("installed {target}"))
+            Ok(CommandOutcome::Installed(*target))
         }
         (Ok(()), Err(error)) => Err(format!(
             "installation succeeded but cleanup failed at {}: {error}",

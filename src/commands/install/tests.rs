@@ -59,7 +59,7 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
             remove_operation,
         )
         .unwrap();
-        assert_eq!(result, format!("installed {target}"));
+        assert_eq!(result, CommandOutcome::Installed(target));
         validate_installation(&fixture.0, &target).unwrap();
         assert_shim_commands(&fixture.0, &["verslot", "pnpm"]);
         assert_eq!(fs::read(other.join("keep")).unwrap(), b"other tool");
@@ -73,7 +73,7 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
                 remove_operation
             )
             .unwrap(),
-            format!("already installed {target}")
+            CommandOutcome::AlreadyInstalled(target)
         );
     }
 }
@@ -153,7 +153,7 @@ fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
             remove_operation,
         )
         .unwrap();
-        assert_eq!(result, format!("installed {target}"));
+        assert_eq!(result, CommandOutcome::Installed(target));
         validate_installation(&fixture.0, &target).unwrap();
         assert_shim_commands(&fixture.0, &["verslot", "yarn", "yarnpkg"]);
         assert!(!fixture.0.join("installs/node").exists());
@@ -167,7 +167,7 @@ fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
                 remove_operation
             )
             .unwrap(),
-            format!("already installed {target}")
+            CommandOutcome::AlreadyInstalled(target)
         );
     }
 }
@@ -219,7 +219,7 @@ fn partial_install_resolves_numeric_components_and_installs_the_latest_eligible_
             remove_operation,
         );
         server.join().unwrap();
-        assert_eq!(result.unwrap(), format!("installed {target}"));
+        assert_eq!(result.unwrap(), CommandOutcome::Installed(target));
         validate_installation(&fixture.0, &target).unwrap();
         assert_eq!(
             fs::read_dir(fixture.0.join("installs/node"))
@@ -253,7 +253,7 @@ fn exact_install_skips_version_discovery_and_preserves_silent_duplicates() {
         remove_operation,
     )
     .unwrap();
-    assert_eq!(result, "installed node@22.0.0");
+    assert_eq!(result, CommandOutcome::Installed(fixture.target()));
     validate_installation(&fixture.0, &target).unwrap();
     assert_eq!(
         String::from_utf8(output)
@@ -273,7 +273,10 @@ fn exact_install_skips_version_discovery_and_preserves_silent_duplicates() {
         remove_operation,
     )
     .unwrap();
-    assert_eq!(duplicate, "already installed node@22.0.0");
+    assert_eq!(
+        duplicate,
+        CommandOutcome::AlreadyInstalled(fixture.target())
+    );
     assert!(output.is_empty());
     assert_eq!(
         fs::read(fixture.destination().join(".verslot-install")).unwrap(),
@@ -313,14 +316,11 @@ fn partial_install_checks_fresh_remote_versions_even_with_an_installed_match() {
         server.join().unwrap();
         assert_eq!(
             result,
-            format!(
-                "{} {target}",
-                if install_new {
-                    "installed"
-                } else {
-                    "already installed"
-                }
-            )
+            if install_new {
+                CommandOutcome::Installed(target)
+            } else {
+                CommandOutcome::AlreadyInstalled(target)
+            }
         );
         validate_installation(&fixture.0, &target).unwrap();
         if !install_new {
@@ -426,8 +426,8 @@ fn installation_progress_smoke() {
             remove_operation,
         )
         .unwrap();
-        assert_eq!(result, "installed node@22.0.0");
-        println!("{result}");
+        assert_eq!(result, CommandOutcome::Installed(fixture.target()));
+        crate::terminal::output::print_result(result);
         validate_installation(&fixture.0, &target).unwrap();
         let duplicate = install_with_progress(
             &fixture.0,
@@ -437,8 +437,11 @@ fn installation_progress_smoke() {
             remove_operation,
         )
         .unwrap();
-        assert_eq!(duplicate, "already installed node@22.0.0");
-        println!("{duplicate}");
+        assert_eq!(
+            duplicate,
+            CommandOutcome::AlreadyInstalled(fixture.target())
+        );
+        crate::terminal::output::print_result(duplicate);
 
         let failed = Fixture::new();
         let error = install_with_progress(
@@ -478,7 +481,7 @@ fn progress_install_extracts_real_archive_and_preserves_final_result() {
         },
         remove_operation,
     );
-    assert_eq!(result.unwrap(), "installed node@22.0.0");
+    assert_eq!(result.unwrap(), CommandOutcome::Installed(fixture.target()));
     validate_installation(&fixture.0, &target).unwrap();
     let output = String::from_utf8(output).unwrap();
     assert!(
@@ -513,7 +516,10 @@ fn progress_install_duplicate_skips_all_stages() {
         |_, _, _| panic!("duplicate must not download"),
         |_, _| panic!("duplicate must not clean up"),
     );
-    assert_eq!(result.unwrap(), "already installed node@22.0.0");
+    assert_eq!(
+        result.unwrap(),
+        CommandOutcome::AlreadyInstalled(fixture.target())
+    );
     assert!(output.is_empty());
 }
 
@@ -617,7 +623,7 @@ fn failed_byte_progress_sink_does_not_change_installation_result() {
         },
         remove_operation,
     );
-    assert_eq!(result.unwrap(), "installed node@22.0.0");
+    assert_eq!(result.unwrap(), CommandOutcome::Installed(fixture.target()));
     assert!(output.0);
     validate_installation(&fixture.0, &target).unwrap();
 }
@@ -646,7 +652,7 @@ impl Fixture {
         self.0.join("installs/node/22.0.0")
     }
 
-    fn install(&self) -> Result<String, String> {
+    fn install(&self) -> Result<CommandOutcome, String> {
         install_at(
             &self.0,
             &self.target(),
@@ -703,7 +709,10 @@ fn commits_complete_installation_and_duplicate_skips_preparation() {
     let orphan = fixture.0.join("tmp/orphan");
     fs::create_dir_all(&orphan).unwrap();
     fs::write(orphan.join("sentinel"), b"preserved").unwrap();
-    assert_eq!(fixture.install().unwrap(), "installed node@22.0.0");
+    assert_eq!(
+        fixture.install().unwrap(),
+        CommandOutcome::Installed(fixture.target())
+    );
     validate_installation(&fixture.0, &fixture.target()).unwrap();
     assert_shim_commands(&fixture.0, &["verslot", "node", "npm", "npx"]);
     assert_eq!(
@@ -714,7 +723,7 @@ fn commits_complete_installation_and_duplicate_skips_preparation() {
             |_, _| panic!("duplicate has no operation")
         )
         .unwrap(),
-        "already installed node@22.0.0"
+        CommandOutcome::AlreadyInstalled(fixture.target())
     );
     assert_eq!(fs::read(orphan.join("sentinel")).unwrap(), b"preserved");
     assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 1);
@@ -743,7 +752,7 @@ fn shim_setup_failure_preserves_the_installation_and_duplicate_install_retries_s
             |_, _| panic!("retry must not allocate an installation operation"),
         )
         .unwrap(),
-        "already installed node@22.0.0"
+        CommandOutcome::AlreadyInstalled(fixture.target())
     );
     assert_shim_commands(&fixture.0, &["verslot", "node", "npm", "npx"]);
 }
@@ -845,7 +854,10 @@ fn cleanup_failure_reports_leftover_and_preserves_committed_installation() {
     assert!(error.contains("installation succeeded but cleanup failed at"));
     validate_installation(&fixture.0, &fixture.target()).unwrap();
     assert_eq!(fs::read_dir(fixture.0.join("tmp")).unwrap().count(), 1);
-    assert_eq!(fixture.install().unwrap(), "already installed node@22.0.0");
+    assert_eq!(
+        fixture.install().unwrap(),
+        CommandOutcome::AlreadyInstalled(fixture.target())
+    );
 }
 
 #[test]
@@ -889,7 +901,10 @@ fn storage_locks_release_while_descriptor_copies_are_open() {
     let inherited_reader = reader.file().try_clone().unwrap();
     drop(reader);
 
-    assert_eq!(fixture.install().unwrap(), "installed node@22.0.0");
+    assert_eq!(
+        fixture.install().unwrap(),
+        CommandOutcome::Installed(fixture.target())
+    );
     drop((inherited_writer, inherited_reader));
 }
 
@@ -1218,7 +1233,7 @@ fn real_extraction_commits_bundled_payload_and_corruption_cleans_operation() {
             assert!(result.is_err());
             assert!(!fixture.destination().exists());
         } else {
-            assert_eq!(result.unwrap(), "installed node@22.0.0");
+            assert_eq!(result.unwrap(), CommandOutcome::Installed(fixture.target()));
             validate_installation(&fixture.0, &fixture.target()).unwrap();
             let npm = fixture.destination().join(if cfg!(windows) {
                 "node_modules/npm/bin/npm-cli.js"
@@ -1320,7 +1335,7 @@ fn offline_workflow_child() {
             assert!(result.is_err());
             assert!(crate::inventory::list_installed().unwrap().is_empty());
         } else {
-            assert_eq!(result.unwrap(), "installed node@22.0.0");
+            assert_eq!(result.unwrap(), CommandOutcome::Installed(target));
             assert_eq!(crate::inventory::list_installed().unwrap(), vec![target]);
         }
         assert_eq!(fs::read_dir(root.join("tmp")).unwrap().count(), 1);
@@ -1335,7 +1350,7 @@ fn offline_workflow_child() {
     let receipt = fs::read(installation.join(".verslot-install")).unwrap();
     assert_eq!(
         install(&target.into()).unwrap(),
-        "already installed node@22.0.0"
+        CommandOutcome::AlreadyInstalled(target)
     );
     assert_eq!(
         fs::read(installation.join(".verslot-install")).unwrap(),
@@ -1344,7 +1359,7 @@ fn offline_workflow_child() {
     assert_eq!(fs::read(npm).unwrap(), b"offline fixture");
     assert_eq!(
         crate::commands::uninstall::uninstall(&target).unwrap(),
-        "uninstalled node@22.0.0"
+        CommandOutcome::Uninstalled(target)
     );
     assert!(crate::inventory::list_installed().unwrap().is_empty());
     assert!(!installation.exists());
@@ -1417,7 +1432,7 @@ fn offline_install_switch_query_uninstall_child() {
                 remove_operation,
             )
             .unwrap(),
-            format!("installed {target}")
+            CommandOutcome::Installed(*target)
         );
         assert_eq!(storage.read_selected(Tool::Node).unwrap(), None);
     }
@@ -1440,7 +1455,7 @@ fn offline_install_switch_query_uninstall_child() {
     );
     assert_eq!(
         install(&second.into()).unwrap(),
-        "already installed node@24.0.0"
+        CommandOutcome::AlreadyInstalled(second)
     );
     assert_eq!(
         storage.read_selected(Tool::Node).unwrap(),
@@ -1459,7 +1474,7 @@ fn offline_install_switch_query_uninstall_child() {
     );
     assert_eq!(
         crate::commands::uninstall::uninstall(&first).unwrap(),
-        "uninstalled node@22.0.0"
+        CommandOutcome::Uninstalled(first)
     );
     assert_eq!(crate::inventory::list_installed().unwrap(), vec![second]);
     assert_eq!(
