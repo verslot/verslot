@@ -3,6 +3,9 @@ use std::path::Path;
 use crate::target::Target;
 use crate::terminal::logger::{self, Symbol};
 
+#[cfg(test)]
+mod snapshots;
+
 pub(crate) fn format_path_for_display(path: &Path) -> String {
     let display = path.display().to_string();
     #[cfg(windows)]
@@ -21,12 +24,16 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
 }
 
 pub(crate) fn print_result(message: &str) {
+    print!("{}", result_lines(message, logger::stdout_color_enabled()));
+}
+
+fn result_lines(message: &str, color: bool) -> String {
     let symbol = if message.starts_with("already ") {
         Symbol::None
     } else {
         Symbol::Success
     };
-    logger::print_stdout(symbol, &format!("{}\n", format_result(message)));
+    logger::format_lines(symbol, &format!("{}\n", format_result(message)), color)
 }
 
 fn format_result(message: &str) -> String {
@@ -104,13 +111,15 @@ pub(crate) fn format_current(selected: &[Target], terminal: bool) -> String {
 }
 
 pub(crate) fn print_error(error: &str) {
-    logger::print_stderr(
+    eprint!("{}", error_lines(error, logger::stderr_color_enabled()));
+}
+
+fn error_lines(error: &str, color: bool) -> String {
+    logger::format_lines(
         Symbol::Error,
-        &format!(
-            "{}\n",
-            format_diagnostic(error, logger::stderr_color_enabled())
-        ),
-    );
+        &format!("{}\n", format_diagnostic(error, color)),
+        color,
+    )
 }
 
 fn format_diagnostic(error: &str, color: bool) -> String {

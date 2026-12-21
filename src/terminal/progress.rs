@@ -284,7 +284,7 @@ impl<'a> Progress<'a> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
 
@@ -389,6 +389,19 @@ mod tests {
         fn flush(&self) -> io::Result<()> {
             Ok(())
         }
+    }
+
+    // Draw once without starting the timer. StageScreen removes environment-dependent ANSI.
+    pub(crate) fn spinner_frame(message: &str) -> String {
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let bar = ProgressBar::with_draw_target(
+            None,
+            ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+        );
+        bar.set_style(Progress::spinner_style());
+        bar.set_message(Progress::terminal_message(&bar, message));
+        bar.force_draw();
+        lines.lock().unwrap()[0].trim_end().to_owned()
     }
 
     #[test]
