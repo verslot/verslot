@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.11.0 — 2026-12-22
+
+### Features
+
+- **inventory** show selection status and align list and current tables (#68)
+- **cli** standardize terminal status symbols and message formatting (#69)
+- **cli** render command results from explicit outcomes (#70)
+- **cli** unify cleanup warnings and error recovery hints (#71)
+- **cli** unify install progress, doctor reports and update results (#72)
+
+### Bug Fixes
+
+- **windows** align installer output with the CLI and suppress web progress (#62)
+
 ## v0.10.1 — 2026-12-17
 
 ### Bug Fixes
