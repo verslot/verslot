@@ -195,7 +195,7 @@ class PreReleaseTests(unittest.TestCase):
         self.commit("fix(cli): include a later change")
         self.assert_preflight_failure("CHANGELOG.md does not match")
 
-    def test_changelog_groups_list_newest_commits_first(self):
+    def test_changelog_groups_list_oldest_commits_first(self):
         self.fixture()
         for message in (
             "feat(cli)!: add older feature",
@@ -210,19 +210,19 @@ class PreReleaseTests(unittest.TestCase):
             self.commit(message)
         expected_notes = (
             "### Breaking Changes\n\n"
-            "- **storage** [**breaking**] remove newer layout\n"
-            "- **cli** [**breaking**] add newer feature\n"
+            "- **cli** [**breaking**] add older feature\n"
             "- **storage** [**breaking**] remove older layout\n"
-            "- **cli** [**breaking**] add older feature\n\n"
-            "### Features\n\n"
             "- **cli** [**breaking**] add newer feature\n"
-            "- **cli** [**breaking**] add older feature\n\n"
+            "- **storage** [**breaking**] remove newer layout\n\n"
+            "### Features\n\n"
+            "- **cli** [**breaking**] add older feature\n"
+            "- **cli** [**breaking**] add newer feature\n\n"
             "### Bug Fixes\n\n"
-            "- **storage** repair newer selection\n"
-            "- **storage** repair older selection\n\n"
+            "- **storage** repair older selection\n"
+            "- **storage** repair newer selection\n\n"
             "### Performance\n\n"
-            "- **download** improve newer download\n"
-            "- **download** improve older download"
+            "- **download** improve older download\n"
+            "- **download** improve newer download"
         )
         self.assertIn(expected_notes, dedent(self.run_release("--dry-run")))
         self.run_release()
