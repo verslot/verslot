@@ -316,7 +316,7 @@ pre{font-size:var(--size,14px)}
   }
 }
 </script>
-<script>
+<script id="preview-renderers">
 const $=id=>document.getElementById(id)
 const target='node@16.20.2'
 const root='C:\\Users\\admin\\AppData\\Local\\verslot'
@@ -377,12 +377,20 @@ function inventory(currentOnly=false){
 
 const snapshots=JSON.parse($('rust-output').textContent)
 const ansiStyles={'31':'err','32':'ok','33':'warn','36':'cmd','90':'dim','3;35':'inventory-head'}
-function rustOutput(id,stream){
- const mode=document.body.classList.contains('mono')?'plain':'ansi'
+function snapshotKey(id){
  let key=id
  if((id==='setup'||doctorPaths(id))&&$('platform').value==='Unix')key+='-unix'
  if(id==='download'&&$('width').value==='40')key+='-40'
- const sample=snapshots[mode][key]
+ return key
+}
+function outputStreams({id,type}){
+ if(type==='warn'||type==='log')return ['stdout','stderr']
+ if(doctorPaths(id))return ['stdout']
+ return type==='err'||type==='progress'?['stderr']:['stdout']
+}
+function rustOutput(id,stream){
+ const mode=document.body.classList.contains('mono')?'plain':'ansi'
+ const sample=snapshots[mode][snapshotKey(id)]
  const combined=id==='log'?sample.stderr+sample.stdout:[sample.stdout,sample.stderr].filter(Boolean).join('\n')
  const text=stream==='all'?combined:sample[stream]
  // Only interpret the paired SGR spans emitted by the CLI. Escape all snapshot text.
@@ -493,6 +501,8 @@ function designOutput(item,stream){
  return status[type]+'  '+esc(msg)+(tip?'\n\n'+indent(hint(tip)):'')
 }
 
+</script>
+<script>
 const nav=$('nav'),grid=$('grid')
 let view='design'
 const active=()=>scenes.find(s=>s.id===location.hash.slice(1))||scenes[0]
@@ -575,8 +585,9 @@ function draw(){
  const fixedFrame=timeline(id)&&mode!=='design'
  $('playback').hidden=!timeline(id)||fixedFrame
  if(fixedFrame)$('frame').value=70
- const mixed=type==='warn'||type==='log'
- const stream=mixed?'stdout + stderr':doctorPaths(id)?'stdout':type==='err'||type==='progress'?'stderr':'stdout'
+ const streams=outputStreams(item)
+ const mixed=streams.length>1
+ const stream=streams.join(' + ')
  const result=type==='progress'?'Running':type==='err'?'Failed · exit 1':type==='warn'?'Success with warning · exit 0':'Success · exit 0'
  $('title').textContent=title
  $('meta').textContent=!cmd?'Component sample':result+' · '+stream
