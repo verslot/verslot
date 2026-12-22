@@ -60,12 +60,25 @@ Run these commands from the repository root after an intentional change.
 cargo test --lib update_cli_preview -- --ignored
 git diff -- docs/design/cli-preview.html
 cargo test --lib cli_preview_matches_rust
+node --test .github/scripts/test_cli_preview.mjs
 ```
 
 The first command refreshes only the `rust-output` JSON block in the HTML.
 Review the diff and reload the page. Commit the updated file with the Rust
 change. Ordinary tests and CI compare the embedded snapshots without writing
-files. A mismatch reports the mode and scenario.
+files.
+
+The Cargo test compares the Rust renderer with the stored snapshots. The
+`cli-preview` CI job runs the page's design and snapshot renderers with Node.js
+24, using only built-in modules. It compares text, spacing, style classes and
+output streams for Windows and Unix paths at 40 and 80 columns. It also catches
+duplicate scenario IDs, missing samples and snapshots the page cannot reach.
+Browser layout, fonts and real terminal behavior still need separate checks.
+
+For example, `ansi/download-40/Windows/40/all` identifies the colored compact
+download frame with combined output. Open [Install timeline](cli-preview.html#download),
+select 40 columns and choose Compare. Fix the side that differs from the
+intended behavior before refreshing snapshots.
 
 For a new command scenario, add a matching input to
 [`samples`](../../src/terminal/output/snapshots.rs). Keep the design independent
@@ -74,5 +87,6 @@ without a command are design-only.
 
 Fixtures supply fixed messages, versions, error inputs and stream assignments.
 The renderer produces colored and uncolored TTY output. Uncolored TTY output
-can differ from redirected data. The spinner uses a single unstyled frame.
+can differ from redirected data. Compare uses fixed progress frames at
+14.40 MB of a 24.00 MB sample download. Design supports full playback.
 Use integration tests for command wiring, process exit codes and redirection.
