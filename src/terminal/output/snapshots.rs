@@ -1,6 +1,9 @@
 //! The embedded JSON is the reviewed snapshot. Only the explicit update test writes it.
 use super::*;
-use crate::terminal::progress::tests::spinner_frame;
+use crate::terminal::{
+    doctor::{Doctor, Selection},
+    progress::{Progress, tests::frame},
+};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -8,13 +11,73 @@ const PREVIEW: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/design/cli-prev
 const START: &str = r#"<script id="rust-output" type="application/json">"#;
 const END: &str = "</script>";
 
+fn doctor_sample(id: &str, windows: bool, color: bool) -> String {
+    let mut report = Doctor::new(color);
+    let (root, dir, ext, found) = if windows {
+        (
+            r"C:\Users\admin\AppData\Local\verslot",
+            r"\shims\",
+            ".exe",
+            r"C:\Program Files\nodejs\node.exe",
+        )
+    } else {
+        ("/home/admin/.verslot", "/shims/", "", "/usr/local/bin/node")
+    };
+    let shim = |name: &str| format!("{root}{dir}{name}{ext}");
+    let shims = format!("{root}{}", dir.trim_end_matches(['/', '\\']));
+    match id {
+        "shadow" | "verbose" => {
+            report.shadow("node", found, &shim("node"));
+            report.path_hint(&shims, windows);
+            report.directories = Some((root.into(), shims));
+            report.selections = [
+                Selection::Selected("node@16.20.2".parse::<Target>().unwrap().version),
+                Selection::Unselected,
+                Selection::Selected("yarn@4.9.2".parse::<Target>().unwrap().version),
+            ];
+            for (name, _) in crate::shim::COMMANDS {
+                report.matches.push((
+                    name,
+                    if name == "node" {
+                        found.into()
+                    } else {
+                        shim(name)
+                    },
+                ));
+            }
+        }
+        "missing-shims" => report.missing(&["npm", "npx"], &[shim("npm"), shim("npx")], false),
+        "incomplete" => report.incomplete(),
+        "doctor" => {}
+        _ => unreachable!(),
+    }
+    report.render(id == "verbose")
+}
+
+fn redirected_install() -> Value {
+    let mut log = Vec::new();
+    let mut progress = Progress::plain(&mut log);
+    let target = "node@18.20.8".parse().unwrap();
+    progress.stage("Preparing node@18");
+    progress.set_target(&target);
+    progress.stage("Downloading");
+    progress.set_download_total(Some(24_000_000));
+    progress.downloaded(12_000_000, true);
+    progress.downloaded(24_000_000, true);
+    progress.complete_download();
+    progress.stage("Installing");
+    progress.finish();
+    drop(progress);
+    json!({"stderr":String::from_utf8(log).unwrap(),"stdout":result_lines(CommandOutcome::Installed(target),false,false)})
+}
+
 fn samples(color: bool) -> Value {
     use CommandOutcome::*;
     let node: Target = "node@16.20.2".parse().unwrap();
     let yarn: Target = "yarn@4.9.2".parse().unwrap();
     let selected = [node, yarn];
     let installed = [node, "node@18.18.0".parse().unwrap(), yarn];
-    let plain = |text: &str| logger::format_lines(Symbol::None, text, color);
+
     let result = |outcome| result_lines(outcome, true, color);
     let error = |text: &str| error_lines(text, true, color);
     let setup = |directory: &str| result(Configured(directory.into()));
@@ -30,7 +93,7 @@ fn samples(color: bool) -> Value {
     for version in ["v16.20.2", "v16.20.1", "v16.20.0"] {
         logger::write_plain_line(&mut remote, version).unwrap();
     }
-    json!({
+    let mut samples = json!({
         "install": {"stdout": success},
         "install-cleanup-error": {"stderr": error(r"install node@16.20.2: installation succeeded but cleanup failed at C:\Users\admin\AppData\Local\verslot\tmp\install-123: Access denied (os error 5)")},
         "install-warning": {
@@ -53,12 +116,22 @@ fn samples(color: bool) -> Value {
         "uninstall-selected": {"stderr": error("uninstall node@16.20.2: cannot uninstall current version: node@16.20.2")},
         "shim-missing": {"stderr": error("node: No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.")},
         "remote": {"stdout": String::from_utf8(remote).unwrap()},
-        "doctor": {"stdout": plain("No issues found.\n")},
+        "log": redirected_install(),
+        "download": {"stderr":frame("Downloading node@18.20.8",color,Some(80))},
+        "download-40": {"stderr":frame("Downloading node@18.20.8",color,Some(40))},
+        "unknown": {"stderr":frame("Downloading node@18.20.8 14.40 MB",color,None)},
         "self-update": {"stdout": result(NoUpdate { current: "0.10.1".into(), latest: "0.10.1".into() })},
         "self-newer": {"stdout": result(NoUpdate { current: "0.10.1".into(), latest: "0.10.0".into() })},
         "self-updated": {"stdout": result(Updated { from: "0.10.0".into(), to: "0.10.1".into() })},
-        "progress": {"stderr": spinner_frame("Preparing node@18")},
-    })
+        "progress": {"stderr": frame("Preparing node@18",color,None)},
+    });
+    for id in ["doctor", "incomplete", "shadow", "verbose", "missing-shims"] {
+        samples[id] = json!({"stdout":doctor_sample(id,true,color)});
+        if matches!(id, "shadow" | "verbose" | "missing-shims") {
+            samples[format!("{id}-unix")] = json!({"stdout":doctor_sample(id,false,color)});
+        }
+    }
+    samples
 }
 
 fn encode(value: &Value) -> String {

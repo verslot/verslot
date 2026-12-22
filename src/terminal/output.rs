@@ -73,13 +73,19 @@ fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String 
                 "Current v{current}; latest stable v{latest}; no update needed (no automatic downgrade)"
             ),
         ),
-        NoUpdate { current, latest } if current == latest => {
-            (Symbol::Info, format!("Verslot v{current} is up to date"))
+        NoUpdate { current, latest } => {
+            let version = Style::Cyan.paint(&format!("v{current}"), color);
+            let state = if current == latest {
+                "up to date"
+            } else {
+                "newer than the latest stable release"
+            };
+            (Symbol::Info, format!("Verslot {version} is {state}"))
         }
-        NoUpdate { current, latest } => (
-            Symbol::Info,
-            format!("Verslot v{current} is newer than the latest stable release v{latest}"),
-        ),
+        Updated { to, .. } if terminal => {
+            let version = Style::Cyan.paint(&format!("v{to}"), color);
+            (Symbol::Success, format!("Updated Verslot to {version}"))
+        }
         Updated { from, to } => (Symbol::Success, format!("Updated Verslot v{from} -> v{to}")),
     };
     logger::message_lines(symbol, &summary, &[], &[], color)
@@ -481,6 +487,22 @@ mod tests {
     }
 
     #[test]
+    fn update_highlights_only_the_destination_on_terminals() {
+        let updated = || CommandOutcome::Updated {
+            from: "1.0.0".into(),
+            to: "1.1.0".into(),
+        };
+        assert_eq!(
+            result_lines(updated(), true, true),
+            "\x1b[32m✔ \x1b[0m Updated Verslot to \x1b[36mv1.1.0\x1b[0m\n"
+        );
+        assert_eq!(
+            result_lines(updated(), false, false),
+            "✔  Updated Verslot v1.0.0 -> v1.1.0\n"
+        );
+    }
+
+    #[test]
     fn self_update_distinguishes_a_newer_local_version_from_equality() {
         let outcome = |latest: &str| CommandOutcome::NoUpdate {
             current: "1.1.0".into(),
@@ -492,7 +514,7 @@ mod tests {
         );
         assert_eq!(
             result_lines(outcome("1.0.0"), true, false),
-            "○  Verslot v1.1.0 is newer than the latest stable release v1.0.0\n"
+            "○  Verslot v1.1.0 is newer than the latest stable release\n"
         );
         assert_eq!(
             result_lines(outcome("1.0.0"), false, false),

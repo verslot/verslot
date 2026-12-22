@@ -825,6 +825,7 @@ dependencies = [
  "assert_cmd",
  "base64",
  "clap",
+ "console",
  "ctrlc",
  "flate2",
  "indicatif",
