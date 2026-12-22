@@ -24,8 +24,12 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         Command::Doctor { verbose } => {
-            let failed = doctor::write_report(&mut io::stdout().lock(), verbose)
-                .map_err(|error| format!("doctor: cannot write report: {error}"))?;
+            let failed = doctor::write_report(
+                &mut io::stdout().lock(),
+                verbose,
+                io::stdout().is_terminal(),
+            )
+            .map_err(|error| format!("doctor: cannot write report: {error}"))?;
             if failed {
                 std::process::exit(1);
             }

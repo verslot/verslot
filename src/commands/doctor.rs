@@ -8,7 +8,8 @@ use crate::installation::regular_file;
 use crate::shim;
 use crate::storage::Storage;
 use crate::target::{Target, Tool, Version};
-use crate::terminal::logger;
+use crate::terminal::doctor::{Doctor, Selection};
+use crate::terminal::logger::{self, Symbol};
 use crate::terminal::output::format_path_for_display as display_path;
 
 mod paths;
@@ -16,6 +17,7 @@ mod paths;
 struct Report<'a> {
     output: &'a mut dyn Write,
     verbose: bool,
+    terminal: Option<Doctor>,
     has_findings: bool,
     failed: bool,
 }
@@ -26,7 +28,7 @@ impl Report<'_> {
     }
 
     fn detail(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
-        if self.verbose {
+        if self.verbose && self.terminal.is_none() {
             self.line(message)?;
         }
         Ok(())
@@ -34,11 +36,25 @@ impl Report<'_> {
 
     fn finding(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
         self.has_findings = true;
+        if let Some(terminal) = &mut self.terminal {
+            let message = message.to_string();
+            terminal.finding(
+                Symbol::Info,
+                message.strip_prefix("Info: ").unwrap_or(&message),
+                &[],
+                &[],
+            );
+            return Ok(());
+        }
         self.line(message)
     }
 
     fn error(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
         self.failed = true;
+        if let Some(terminal) = &mut self.terminal {
+            terminal.finding(Symbol::Error, &message.to_string(), &[], &[]);
+            return Ok(());
+        }
         self.finding(format_args!("Error: {message}"))
     }
 }
@@ -57,10 +73,15 @@ enum ShimDirectory {
 }
 
 /// Writes the report and returns whether any check failed.
-pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result<bool> {
+pub(crate) fn write_report(
+    output: &mut impl Write,
+    verbose: bool,
+    terminal: bool,
+) -> io::Result<bool> {
     let mut report = Report {
         output,
         verbose,
+        terminal: terminal.then(|| Doctor::new(logger::stdout_color_enabled())),
         has_findings: false,
         failed: false,
     };
@@ -72,6 +93,9 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
             let shims = storage.root().join("shims");
             report.detail(format_args!("Storage: {}", display_path(storage.root())))?;
             report.detail(format_args!("Shims: {}", display_path(&shims)))?;
+            if let Some(tty) = &mut report.terminal {
+                tty.directories = Some((display_path(storage.root()), display_path(&shims)));
+            }
             let directory = report_shim_directory(&mut report, &shims, path)?;
             let selections = report_selections(&mut report, storage)?;
             (Some(shims), directory, selections)
@@ -101,6 +125,14 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
                 "{name}: cannot check PATH ({error}). Check access to the reported directory."
             ))?,
         }
+        if let Some(tty) = &mut report.terminal {
+            let location = match &found {
+                Ok(Some(path)) => display_path(path),
+                Ok(None) => "not found".into(),
+                Err(_) => "unavailable".into(),
+            };
+            tty.matches.push((name, location));
+        }
         let required = match tool {
             Some(Tool::Node) => node.is_some(),
             Some(Tool::Yarn) => yarn.is_some(),
@@ -122,15 +154,30 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
             }
         }
     }
-    if !missing_shims.is_empty() {
-        report.error(format_args!(
-            "Missing or unusable shims: {}.",
-            missing_shims.join(", ")
-        ))?;
-        if shim_directory != ShimDirectory::Missing {
-            report.line(format_args!(
-                "Run `verslot setup` from the installed Verslot executable.\nIf setup rejects the existing shim directory, move it aside and retry."
+    if !missing_shims.is_empty()
+        && let Some(shims) = &shims
+    {
+        if let Some(tty) = &mut report.terminal {
+            report.failed = true;
+            let paths = missing_shims
+                .iter()
+                .map(|name| display_path(&shims.join(shim::executable_name(name))))
+                .collect::<Vec<_>>();
+            tty.missing(
+                &missing_shims,
+                &paths,
+                shim_directory == ShimDirectory::Missing,
+            );
+        } else {
+            report.error(format_args!(
+                "Missing or unusable shims: {}.",
+                missing_shims.join(", ")
             ))?;
+            if shim_directory != ShimDirectory::Missing {
+                report.line(format_args!(
+                    "Run `verslot setup` from the installed Verslot executable.\nIf setup rejects the existing shim directory, move it aside and retry."
+                ))?;
+            }
         }
     }
     if !off_path_shims.is_empty() {
@@ -142,15 +189,19 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
     if (shadowed || !off_path_shims.is_empty())
         && let Some(shims) = &shims
     {
-        report.line(format_args!(
-            "Put {} first on PATH{}.",
-            display_path(shims),
-            if cfg!(windows) {
-                " and check the extension order in PATHEXT"
-            } else {
-                ""
-            }
-        ))?;
+        if let Some(tty) = &mut report.terminal {
+            tty.path_hint(&display_path(shims), cfg!(windows));
+        } else {
+            report.line(format_args!(
+                "Put {} first on PATH{}.",
+                display_path(shims),
+                if cfg!(windows) {
+                    " and check the extension order in PATHEXT"
+                } else {
+                    ""
+                }
+            ))?;
+        }
     }
     if let (Ok(storage), Some(version)) = (&storage, node) {
         report_bundled_scripts(&mut report, storage, version)?;
@@ -160,7 +211,9 @@ pub(crate) fn write_report(output: &mut impl Write, verbose: bool) -> io::Result
     {
         report_yarn_node(&mut report, path, shims, node.is_some())?;
     }
-    if !verbose && !report.has_findings {
+    if let Some(tty) = report.terminal {
+        report.output.write_all(tty.render(verbose).as_bytes())?;
+    } else if !verbose && !report.has_findings {
         report.line(format_args!("No issues found."))?;
     }
     report.output.flush()?;
@@ -182,9 +235,13 @@ fn report_shim_directory(
             return Ok(ShimDirectory::Unavailable);
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            report.finding(format_args!(
-                "Verslot setup is incomplete.\nRun `verslot setup` and follow its PATH instructions."
-            ))?;
+            if let Some(tty) = &mut report.terminal {
+                tty.incomplete();
+            } else {
+                report.finding(format_args!(
+                    "Verslot setup is incomplete.\nRun `verslot setup` and follow its PATH instructions."
+                ))?;
+            }
             return Ok(ShimDirectory::Missing);
         }
         Err(error) => {
@@ -235,7 +292,19 @@ fn report_selections(
     };
     report.detail(format_args!("Selections:"))?;
     let mut versions = [None; 3];
-    for ((tool, state), version) in Tool::ALL.into_iter().zip(selections).zip(&mut versions) {
+    for (index, ((tool, state), version)) in Tool::ALL
+        .into_iter()
+        .zip(selections)
+        .zip(&mut versions)
+        .enumerate()
+    {
+        if let Some(tty) = &mut report.terminal {
+            tty.selections[index] = match &state {
+                Ok(Some(version)) => Selection::Selected(*version),
+                Ok(None) => Selection::Unselected,
+                Err(_) => Selection::Unavailable,
+            };
+        }
         match state {
             Ok(Some(selected)) => {
                 *version = Some(selected);
@@ -265,6 +334,9 @@ fn report_selections(
 }
 
 fn report_unavailable_selections(report: &mut Report<'_>) -> io::Result<()> {
+    if let Some(tty) = &mut report.terminal {
+        tty.selections.fill(Selection::Unavailable);
+    }
     report.detail(format_args!("Selections:"))?;
     for tool in Tool::ALL {
         report.detail(format_args!("{tool}: cannot check selection"))?;
@@ -321,7 +393,7 @@ fn report_bundled_scripts(
 fn report_required_shim(
     report: &mut Report<'_>,
     shims: &Path,
-    name: &str,
+    name: &'static str,
     found: &io::Result<Option<PathBuf>>,
     shims_on_path: bool,
 ) -> io::Result<Option<ShimFinding>> {
@@ -353,7 +425,12 @@ fn report_required_shim(
     match paths::matches_shim(found, shims, name) {
         Ok(true) => Ok(None),
         Ok(false) => {
-            report.error(format_args!("{name}: shadowed by {}.", display_path(found)))?;
+            if let Some(tty) = &mut report.terminal {
+                report.failed = true;
+                tty.shadow(name, &display_path(found), &location);
+            } else {
+                report.error(format_args!("{name}: shadowed by {}.", display_path(found)))?;
+            }
             report.detail(format_args!("Expected {location}."))?;
             Ok(Some(ShimFinding::Shadowed))
         }

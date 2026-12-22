@@ -9,6 +9,7 @@ repository = "https://github.com/verslot/verslot"
 [dependencies]
 base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
+console = { version = "0.16", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 indicatif = { version = "0.18", default-features = false }
 sha2 = { version = "0.11", default-features = false }

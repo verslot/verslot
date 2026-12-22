@@ -13,11 +13,11 @@ class ReporterOutputTests(unittest.TestCase):
             amounts = (
                 f"\x1b[36m⠋\x1b[0m  Downloading {target} 1.02 kB\r"
                 f"\x1b[36m⠙\x1b[0m  Downloading {target} 1.02 kB\r"
-                f"Downloading {target} {'█' * 13}{'░' * 11} 50%  2.05 kB/4.10 kB\r"
-                f"Downloading {target} {'█' * 24} 100%  4.10 kB/4.10 kB\r"
+                f"⠋  Downloading {target}\n   {'█' * 12}{'░' * 12}  50%  \x1b[90m2.05 kB / 4.10 kB\x1b[0m\r"
+                f"⠙  Downloading {target}\n   {'█' * 24}  100%  4.10 kB / 4.10 kB\r"
                 f"⠹  Downloading {target} 4.10 kB\r"
             )
-            ending = f"\x1b[2K   Downloaded {target} 4.10 kB\n⠹  Installing {target}\r\x1b[2K"
+            ending = f"\x1b[2K⠹  Installing {target}\r\x1b[2K"
         else:
             stages = (
                 f"   Preparing node@18\n   Preparing {target}\n   Downloading {target}\n"
@@ -65,13 +65,12 @@ class ReporterOutputTests(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "Installation progress was not cleared"):
             self.check("pty", output)
 
-    def test_requires_a_completed_download_summary(self):
-        for mode in ["pty", "redirected"]:
-            output = self.output(mode).replace("   Downloaded node@18.20.8 4.10 kB\n", "")
-            with self.subTest(mode=mode), self.assertRaisesRegex(
-                AssertionError, "Missing completed download summary"
-            ):
-                self.check(mode, output)
+    def test_download_summary_only_in_redirected_logs(self):
+        summary = "   Downloaded node@18.20.8 4.10 kB\n"
+        with self.assertRaisesRegex(AssertionError, "Missing completed download summary"):
+            self.check("redirected", self.output("redirected").replace(summary, ""))
+        with self.assertRaisesRegex(AssertionError, "retained a download summary"):
+            self.check("pty", summary + self.output("pty"))
 
 
 class InstallationOutputTests(unittest.TestCase):
@@ -86,7 +85,9 @@ class InstallationOutputTests(unittest.TestCase):
         )
         for mode in ["pty", "redirected"]:
             with self.subTest(mode=mode):
-                progress = ("⠋\r\x1b[2K" if mode == "pty" else "") + stderr
+                progress = stderr
+                if mode == "pty":
+                    progress = "⠋\r\x1b[2K" + stderr.replace("Downloaded node@22.0.0 100 B\n", "")
                 stdout = (installed + duplicate) * 2 + "1 passed; 0 failed"
                 checker.check_output(checker.TESTS[1], mode, stdout, progress)
                 for missing in [installed, duplicate]:

@@ -97,7 +97,9 @@ def check_output(test, mode, stdout, stderr):
     for stage in ["Resolving", "Fetching checksums", "Verifying"]:
         if stage in stderr:
             raise AssertionError(f"Unexpected internal stage: {stage}")
-    if f"Downloaded {target} " not in stderr:
+    if mode == "pty" and f"Downloaded {target} " in stderr:
+        raise AssertionError("Terminal retained a download summary")
+    if mode == "redirected" and f"Downloaded {target} " not in stderr:
         raise AssertionError("Missing completed download summary")
     if "Downloaded " in stdout or any(dot in stdout for dot in DOTS):
         raise AssertionError("Progress leaked to stdout")
@@ -114,12 +116,13 @@ def check_output(test, mode, stdout, stderr):
             raise AssertionError("Missing preparation for the requested version")
         amounts = ["1.02 kB", "4.10 kB"]
         amounts += (
-            ["50%  2.05 kB/4.10 kB", "100%  4.10 kB/4.10 kB"]
+            ["50%  2.05 kB / 4.10 kB", "100%  4.10 kB / 4.10 kB"]
             if mode == "pty"
             else ["2.05 kB/4.10 kB (50%)", "4.10 kB/4.10 kB (100%)"]
         )
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
         for amount in amounts:
-            if amount not in stderr:
+            if amount not in plain:
                 raise AssertionError(f"Missing reporter amount/fallback: {amount}")
         marker = "stage output smoke complete"
         before, separator, after = stderr.partition(marker)
@@ -127,8 +130,8 @@ def check_output(test, mode, stdout, stderr):
             raise AssertionError("Animation did not stop before final output")
         if mode == "pty":
             plain = re.sub(r"\x1b\[[0-9;]*m", "", before)
-            if f"   Downloaded {target} 4.10 kB" not in plain:
-                raise AssertionError("Missing concise completed download summary")
+            if not re.search(rf"[{DOTS}]  Downloading {re.escape(target)}\s+█", plain):
+                raise AssertionError("Missing spinner above the download bar")
             for stage in ["Preparing", "Installing"]:
                 if f"   {stage} {target}" in plain:
                     raise AssertionError(f"Temporary stage left a completed line: {stage}")
@@ -139,7 +142,7 @@ def check_output(test, mode, stdout, stderr):
                 raise AssertionError(
                     "Spinner did not advance while bytes stayed unchanged"
                 )
-            if "█" * 13 + "░" * 11 not in plain or "█" * 24 not in plain:
+            if "█" * 12 + "░" * 12 not in plain or "█" * 24 not in plain:
                 raise AssertionError(
                     "Terminal progress bar did not reach half/full states"
                 )

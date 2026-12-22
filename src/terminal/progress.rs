@@ -21,16 +21,46 @@ pub(crate) enum Progress<'a> {
     Terminal(ProgressBar),
 }
 
+fn download_meter(bytes: u64, total: u64, columns: u16, color: bool) -> String {
+    use logger::Style;
+    let percent = u128::from(bytes) * 100 / u128::from(total);
+    let amounts = format!("{} / {}", DecimalBytes(bytes), DecimalBytes(total));
+    // Reserve the indent, two gaps, percentage and amounts before sizing the bar.
+    let reserved = 3 + 4 + if percent >= 100 { 4 } else { 3 } + amounts.len();
+    let width = if columns < 56 { 10 } else { 24 };
+    let width = width.min(usize::from(columns).saturating_sub(reserved));
+    let filled = (u128::from(bytes) * width as u128 / u128::from(total)) as usize;
+    let bar = Style::Cyan.paint(&"█".repeat(filled), color);
+    let rest = Style::Detail.paint(&"░".repeat(width - filled), color);
+    let ratio = Style::Detail.paint(&amounts, color);
+    format!("{bar}{rest}  {percent:>2}%  {ratio}")
+}
+
 impl<'a> Progress<'a> {
     fn spinner_style() -> ProgressStyle {
-        let template = if logger::color_enabled(true) {
-            format!("{{spinner:<{}.cyan}} {{msg}}", logger::SYMBOL_WIDTH)
-        } else {
-            format!("{{spinner:<{}}} {{msg}}", logger::SYMBOL_WIDTH)
+        Self::stage_style(logger::color_enabled(true), None)
+    }
+
+    fn stage_style(color: bool, download_width: Option<u16>) -> ProgressStyle {
+        let spinner = logger::Style::Cyan.paint("{spinner}", color);
+        let mut template = format!("{spinner}  {{msg}}");
+        if download_width.is_some() {
+            template.push_str("\n   {meter}");
+        }
+        let style = ProgressStyle::with_template(&template)
+            .expect("static progress template")
+            .tick_strings(DOT_TICKS);
+        let Some(columns) = download_width else {
+            return style;
         };
-        ProgressStyle::with_template(&template)
-            .unwrap_or_else(|_| ProgressStyle::default_spinner())
-            .tick_strings(DOT_TICKS)
+        style.with_key(
+            "meter",
+            move |state: &indicatif::ProgressState, out: &mut dyn std::fmt::Write| {
+                if let Some(total) = state.len().filter(|&len| len > 0 && state.pos() <= len) {
+                    let _ = out.write_str(&download_meter(state.pos(), total, columns, color));
+                }
+            },
+        )
     }
 
     pub(crate) fn stderr() -> Self {
@@ -147,21 +177,13 @@ impl<'a> Progress<'a> {
             Self::Plain { total: current, .. } => *current = total,
             Self::Terminal(bar) => {
                 if let Some(total) = total {
+                    bar.set_message(Self::terminal_message(bar, "Downloading"));
                     bar.set_length(total);
-                    let label = if bar.prefix().is_empty() {
-                        "Downloading"
-                    } else {
-                        "Downloading {prefix}"
-                    };
-                    let template = if logger::color_enabled(true) {
-                        format!("{label}  {{bar:24.cyan}}  {{msg}}")
-                    } else {
-                        format!("{label}  {{bar:24}}  {{msg}}")
-                    };
-                    let template = logger::format_lines(logger::Symbol::None, &template, false);
-                    if let Ok(style) = ProgressStyle::with_template(&template) {
-                        bar.set_style(style.progress_chars("██░"));
-                    }
+                    let columns = console::Term::stderr().size().1;
+                    bar.set_style(Self::stage_style(
+                        logger::color_enabled(true),
+                        Some(columns),
+                    ));
                 } else {
                     bar.unset_length();
                     bar.set_style(Self::spinner_style());
@@ -201,20 +223,13 @@ impl<'a> Progress<'a> {
                 }
             }
             Self::Terminal(bar) => {
-                let total = bar.length().filter(|total| bytes <= *total);
-                if total != bar.length() {
-                    bar.set_style(Self::spinner_style());
-                }
-                let amount = DecimalBytes(bytes);
-                if let Some(total) = total {
-                    let percentage = u128::from(bytes) * 100 / u128::from(total);
-                    bar.set_message(format!("{percentage}%  {amount}/{}", DecimalBytes(total)));
-                } else {
+                if bar.length().is_none_or(|total| bytes > total) {
+                    if bar.length().is_some() {
+                        bar.set_style(Self::spinner_style());
+                        bar.unset_length();
+                    }
                     let label = Self::terminal_message(bar, "Downloading");
-                    bar.set_message(format!("{label} {amount}"));
-                }
-                if total.is_none() {
-                    bar.unset_length();
+                    bar.set_message(format!("{label} {}", DecimalBytes(bytes)));
                 }
                 bar.set_position(bytes);
                 if force {
@@ -251,14 +266,8 @@ impl<'a> Progress<'a> {
                 Self::write_plain(writer, &message);
             }
             Self::Terminal(bar) => {
-                let message = format!(
-                    "{} {}",
-                    Self::terminal_message(bar, "Downloaded"),
-                    DecimalBytes(bar.position())
-                );
                 bar.disable_steady_tick();
                 bar.finish_and_clear();
-                bar.println(logger::format_lines(logger::Symbol::None, &message, false));
             }
             Self::Silent | Self::Stderr => {}
         }
@@ -334,7 +343,7 @@ pub(crate) mod tests {
     }
 
     #[derive(Debug)]
-    struct StageScreen(Arc<Mutex<Vec<String>>>);
+    struct StageScreen(Arc<Mutex<Vec<String>>>, std::sync::atomic::AtomicUsize);
 
     impl indicatif::TermLike for StageScreen {
         fn width(&self) -> u16 {
@@ -342,12 +351,12 @@ pub(crate) mod tests {
         }
 
         fn move_cursor_up(&self, n: usize) -> io::Result<()> {
-            assert_eq!(n, 0, "redrawing must not reach completed stages");
+            self.1.fetch_sub(n, std::sync::atomic::Ordering::Relaxed);
             Ok(())
         }
 
         fn move_cursor_down(&self, n: usize) -> io::Result<()> {
-            assert_eq!(n, 0);
+            self.1.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
             Ok(())
         }
 
@@ -363,25 +372,36 @@ pub(crate) mod tests {
 
         fn write_line(&self, line: &str) -> io::Result<()> {
             self.write_str(line)?;
-            self.0.lock().unwrap().push(String::new());
-            Ok(())
+            self.move_cursor_down(1)
         }
 
         fn write_str(&self, text: &str) -> io::Result<()> {
-            let text = text.replace("\x1b[36m", "").replace("\x1b[0m", "");
+            // Indicatif pads each row to the terminal width instead of writing a newline.
+            let mut row = self.1.load(std::sync::atomic::Ordering::Relaxed);
             let mut lines = self.0.lock().unwrap();
-            for character in text.chars() {
-                if lines.last().is_none_or(|line| line.chars().count() == 120) {
-                    lines.push(String::new());
-                }
-                lines.last_mut().unwrap().push(character);
+            if !text.is_empty()
+                && lines
+                    .get(row)
+                    .is_some_and(|line| console::measure_text_width(line) == 120)
+            {
+                self.move_cursor_down(1)?;
+                row += 1;
             }
+            if row >= lines.len() {
+                lines.resize(row + 1, String::new());
+            }
+            lines[row].push_str(text);
             Ok(())
         }
 
         fn clear_line(&self) -> io::Result<()> {
-            if let Some(line) = self.0.lock().unwrap().last_mut() {
+            let row = self.1.load(std::sync::atomic::Ordering::Relaxed);
+            let mut lines = self.0.lock().unwrap();
+            if let Some(line) = lines.get_mut(row) {
                 line.clear();
+            }
+            while lines.last().is_some_and(String::is_empty) {
+                lines.pop();
             }
             Ok(())
         }
@@ -391,17 +411,45 @@ pub(crate) mod tests {
         }
     }
 
-    // Draw once without starting the timer. StageScreen removes environment-dependent ANSI.
-    pub(crate) fn spinner_frame(message: &str) -> String {
+    // Render a deterministic frame without starting the steady tick timer.
+    pub(crate) fn frame(message: &str, color: bool, width: Option<u16>) -> String {
         let lines = Arc::new(Mutex::new(Vec::new()));
         let bar = ProgressBar::with_draw_target(
             None,
-            ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+            ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone(), Default::default()))),
         );
-        bar.set_style(Progress::spinner_style());
-        bar.set_message(Progress::terminal_message(&bar, message));
+        if width.is_some() {
+            bar.set_length(24_000_000);
+            bar.set_position(14_400_000);
+        }
+        bar.set_style(Progress::stage_style(color, width));
+        bar.set_message(message.to_owned());
         bar.force_draw();
-        lines.lock().unwrap()[0].trim_end().to_owned()
+        lines
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|line| line.trim_end())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn two_line_download_adapts_to_terminal_width() {
+        assert!(
+            format!("   {}", download_meter(120_000_000, 120_000_000, 40, false))
+                .chars()
+                .count()
+                <= 40
+        );
+        for (columns, cells) in [(40, 10), (80, 24)] {
+            let sample = frame("Downloading node@18.20.8", false, Some(columns));
+            let (label, meter) = sample.split_once('\n').unwrap();
+            assert!(label.ends_with("  Downloading node@18.20.8"), "{sample}");
+            assert_eq!(meter.matches(['█', '░']).count(), cells);
+            assert!(meter.ends_with("60%  14.40 MB / 24.00 MB"));
+            assert!(meter.chars().count() <= columns as usize);
+        }
     }
 
     #[test]
@@ -410,7 +458,10 @@ pub(crate) mod tests {
             let lines = Arc::new(Mutex::new(Vec::new()));
             let bar = ProgressBar::with_draw_target(
                 None,
-                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+                ProgressDrawTarget::term_like(Box::new(StageScreen(
+                    lines.clone(),
+                    Default::default(),
+                ))),
             );
             let mut progress = Progress::Terminal(bar.clone());
             progress.stage(stage);
@@ -424,12 +475,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn installation_keeps_only_the_download_summary_and_final_result() {
+    fn installation_keeps_only_the_final_result() {
         for total in [Some(4096), None] {
             let lines = Arc::new(Mutex::new(Vec::new()));
             let bar = ProgressBar::with_draw_target(
                 None,
-                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+                ProgressDrawTarget::term_like(Box::new(StageScreen(
+                    lines.clone(),
+                    Default::default(),
+                ))),
             );
             let mut progress = Progress::Terminal(bar.clone());
             progress.stage("Preparing node@18");
@@ -440,22 +494,19 @@ pub(crate) mod tests {
             for bytes in [0, 1024, 2048, 4096] {
                 progress.downloaded(bytes, true);
             }
-            assert_eq!(lines.lock().unwrap().len(), 1);
+            assert_eq!(
+                lines.lock().unwrap().len(),
+                if total.is_some() { 2 } else { 1 }
+            );
             progress.complete_download();
             progress.stage("Installing");
-            assert_eq!(lines.lock().unwrap().len(), 2);
+            assert_eq!(lines.lock().unwrap().len(), 1);
             progress.finish();
             progress.stage("must not appear after return");
             bar.println("✔  Installed node@18.20.8");
             let lines = lines.lock().unwrap();
             let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
-            assert_eq!(
-                actual,
-                [
-                    "Downloaded node@18.20.8 4.10 kB",
-                    "✔  Installed node@18.20.8"
-                ]
-            );
+            assert_eq!(actual, ["✔  Installed node@18.20.8"]);
         }
     }
 
@@ -465,7 +516,10 @@ pub(crate) mod tests {
             let lines = Arc::new(Mutex::new(Vec::new()));
             let bar = ProgressBar::with_draw_target(
                 None,
-                ProgressDrawTarget::term_like(Box::new(StageScreen(lines.clone()))),
+                ProgressDrawTarget::term_like(Box::new(StageScreen(
+                    lines.clone(),
+                    Default::default(),
+                ))),
             );
             let mut progress = Progress::Terminal(bar.clone());
             progress.set_target(&"node@18.20.8".parse().unwrap());
@@ -482,15 +536,7 @@ pub(crate) mod tests {
             bar.println("✘  error: installation failed");
             let lines = lines.lock().unwrap();
             let actual: Vec<_> = lines.iter().map(|line| line.trim()).collect();
-            let expected = if download_completed {
-                vec![
-                    "Downloaded node@18.20.8 100 B",
-                    "✘  error: installation failed",
-                ]
-            } else {
-                vec!["✘  error: installation failed"]
-            };
-            assert_eq!(actual, expected);
+            assert_eq!(actual, ["✘  error: installation failed"]);
         }
     }
 
@@ -627,11 +673,11 @@ pub(crate) mod tests {
                     .any(|dot| plain.contains(&format!("{dot}  Fetching checksums"))),
                 "{plain}"
             );
-            assert!(plain.contains("   Downloading"), "{plain}");
+            assert!(plain.contains("  Downloading"), "{plain}");
             for text in [
                 "Fetching checksums",
                 "50%",
-                "2.05 kB/4.10 kB",
+                "2.05 kB / 4.10 kB",
                 "Downloading 4.10 kB",
             ] {
                 assert!(output.contains(text), "{output}");
@@ -772,7 +818,7 @@ pub(crate) mod tests {
         let mut progress = Progress::Terminal(bar.clone());
         progress.set_download_total(Some(1000));
         progress.downloaded(999, true);
-        assert_eq!(bar.message(), "99%  999 B/1.00 kB");
+        assert!(download_meter(bar.position(), 1000, 80, false).ends_with("99%  999 B / 1.00 kB"));
         assert_eq!(bar.position(), 999);
         assert_eq!(bar.length(), Some(1000));
 
@@ -843,7 +889,10 @@ pub(crate) mod tests {
             progress.downloaded(1_000, true);
             progress.downloaded(1_000_000, true);
         }
-        assert_eq!(bar.message(), "50%  1.00 MB/2.00 MB");
+        assert!(
+            download_meter(bar.position(), 2_000_000, 80, false)
+                .ends_with("50%  1.00 MB / 2.00 MB")
+        );
         terminal.downloaded(2_000_001, true);
         assert_eq!(bar.message(), "Downloading 2.00 MB");
         assert_eq!(bar.length(), None);

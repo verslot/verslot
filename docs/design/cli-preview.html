@@ -60,7 +60,13 @@ footer{border-top:1px solid var(--line);padding:16px 0;line-height:1.7;flex-wrap
 #settings label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
 pre{font-size:var(--size,14px)}
 .line{display:block;min-height:1.57em;padding-left:3ch;text-indent:-3ch}
+.timeline .line{white-space:pre}
 #note{color:var(--muted);line-height:1.65}
+#playback{margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px}
+#playback[hidden]{display:none}
+#playback button{background:#282b2e;color:white;min-width:78px}
+#playback input{accent-color:var(--accent);flex:1;max-width:440px;min-width:90px}
+#playback output{color:var(--muted);min-width:104px}
 @media(min-width:701px){aside{position:sticky;top:0;height:100vh;overflow:auto}}
 </style>
 <header><div><svg width="31" height="31" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#ec5a31"/><path d="M6 9h5l6 13-2 4h-1zm10 8 4-8h6l-7 14z" fill="white"/></svg><b>Verslot</b><span>Terminal preview</span></div><small>CLI DESIGN / PREVIEW</small></header>
@@ -79,6 +85,11 @@ pre{font-size:var(--size,14px)}
 <button class="toggle" id="mono">No color</button>
 <select id="width" aria-label="Terminal width"><option value="">Auto width</option><option value="40">40 columns</option><option value="80">80 columns</option><option value="120">120 columns</option></select>
 </div>
+<div id="playback" hidden>
+<button id="play">Play</button>
+<input id="frame" type="range" min="0" max="120" value="70" aria-label="Installation timeline">
+<output id="stage" for="frame"></output>
+</div>
 <div id="grid"></div>
 <p id="note"></p>
 <footer><span>Offline preview · Rust renderer snapshots with fixed inputs · <a href="cli.md">Design guide</a></span><span>← → Browse scenarios · Esc Compare</span></footer>
@@ -93,7 +104,16 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[36m○ \u001b[0m No tools selected.\n"
     },
     "doctor": {
-      "stdout": "   No issues found.\n"
+      "stdout": "\u001b[32m✔ \u001b[0m No issues found\n"
+    },
+    "download": {
+      "stderr": "\u001b[36m⠙\u001b[0m  Downloading node@18.20.8\n   \u001b[36m██████████████\u001b[0m\u001b[90m░░░░░░░░░░\u001b[0m  60%  \u001b[90m14.40 MB / 24.00 MB\u001b[0m"
+    },
+    "download-40": {
+      "stderr": "\u001b[36m⠙\u001b[0m  Downloading node@18.20.8\n   \u001b[36m██████\u001b[0m\u001b[90m░░░░\u001b[0m  60%  \u001b[90m14.40 MB / 24.00 MB\u001b[0m"
+    },
+    "incomplete": {
+      "stdout": "\u001b[36m○ \u001b[0m Verslot setup is incomplete\n\n   Run \u001b[36mverslot setup\u001b[0m and follow its PATH instructions.\n"
     },
     "install": {
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
@@ -114,26 +134,42 @@ pre{font-size:var(--size,14px)}
     "list-empty": {
       "stdout": "\u001b[36m○ \u001b[0m No tools installed yet.\n\n   Run \u001b[36mverslot install \u003ctool>@\u003cversion>\u001b[0m to get started.\n"
     },
+    "log": {
+      "stderr": "   Preparing node@18\n   Downloading node@18.20.8\n   Downloaded 12.00 MB/24.00 MB (50%)\n   Downloaded 24.00 MB/24.00 MB (100%)\n   Downloaded node@18.20.8 24.00 MB\n   Installing node@18.20.8\n",
+      "stdout": "✔  Installed node@18.20.8\n"
+    },
+    "missing-shims": {
+      "stdout": "\u001b[31m✘ \u001b[0m Missing shims for npm and npx\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npm.exe\u001b[0m\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npx.exe\u001b[0m\n\n   Run \u001b[36mverslot setup\u001b[0m from the installed Verslot executable.\n"
+    },
+    "missing-shims-unix": {
+      "stdout": "\u001b[31m✘ \u001b[0m Missing shims for npm and npx\n   \u001b[90m/home/admin/.verslot/shims/npm\u001b[0m\n   \u001b[90m/home/admin/.verslot/shims/npx\u001b[0m\n\n   Run \u001b[36mverslot setup\u001b[0m from the installed Verslot executable.\n"
+    },
     "progress": {
-      "stderr": "⠋  Preparing node@18"
+      "stderr": "\u001b[36m⠋\u001b[0m  Preparing node@18"
     },
     "remote": {
       "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
     },
     "self-newer": {
-      "stdout": "\u001b[36m○ \u001b[0m Verslot v0.10.1 is newer than the latest stable release v0.10.0\n"
+      "stdout": "\u001b[36m○ \u001b[0m Verslot \u001b[36mv0.10.1\u001b[0m is newer than the latest stable release\n"
     },
     "self-update": {
-      "stdout": "\u001b[36m○ \u001b[0m Verslot v0.10.1 is up to date\n"
+      "stdout": "\u001b[36m○ \u001b[0m Verslot \u001b[36mv0.10.1\u001b[0m is up to date\n"
     },
     "self-updated": {
-      "stdout": "\u001b[32m✔ \u001b[0m Updated Verslot v0.10.0 -> v0.10.1\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Updated Verslot to \u001b[36mv0.10.1\u001b[0m\n"
     },
     "setup": {
       "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "setup-unix": {
       "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "shadow": {
+      "stdout": "\u001b[31m✘ \u001b[0m PATH resolves node outside Verslot\n   \u001b[90mFound     C:\\Program Files\\nodejs\\node.exe\u001b[0m\n   \u001b[90mExpected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\u001b[0m\n\n   Move this directory to the front of PATH:\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\u001b[0m\n   Check the extension order in PATHEXT.\n   Run \u001b[36mverslot doctor\u001b[0m again to verify the change.\n"
+    },
+    "shadow-unix": {
+      "stdout": "\u001b[31m✘ \u001b[0m PATH resolves node outside Verslot\n   \u001b[90mFound     /usr/local/bin/node\u001b[0m\n   \u001b[90mExpected  /home/admin/.verslot/shims/node\u001b[0m\n\n   Move this directory to the front of PATH:\n   \u001b[90m/home/admin/.verslot/shims\u001b[0m\n   Run \u001b[36mverslot doctor\u001b[0m again to verify the change.\n"
     },
     "shim-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m No Node.js version selected.\n\n   Run \u001b[36mverslot use node@\u003cversion>\u001b[0m to select an installed version.\n"
@@ -143,6 +179,9 @@ pre{font-size:var(--size,14px)}
     },
     "uninstall-selected": {
       "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is currently selected\n\n   Select another version or run \u001b[36mverslot unuse node\u001b[0m before uninstalling.\n"
+    },
+    "unknown": {
+      "stderr": "\u001b[36m⠋\u001b[0m  Downloading node@18.20.8 14.40 MB"
     },
     "unuse": {
       "stdout": "\u001b[32m✔ \u001b[0m Unselected node\n"
@@ -158,6 +197,12 @@ pre{font-size:var(--size,14px)}
     },
     "use-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is not installed\n\n   Run \u001b[36mverslot install node@16.20.2\u001b[0m first.\n"
+    },
+    "verbose": {
+      "stdout": "\u001b[31m✘ \u001b[0m PATH resolves node outside Verslot\n   \u001b[90mFound     C:\\Program Files\\nodejs\\node.exe\u001b[0m\n   \u001b[90mExpected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\u001b[0m\n\n   Move this directory to the front of PATH:\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\u001b[0m\n   Check the extension order in PATHEXT.\n   Run \u001b[36mverslot doctor\u001b[0m again to verify the change.\n\n   \u001b[3;35mTool    Selection\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2\u001b[0m\n   \u001b[36mpnpm\u001b[0m    \u001b[90munselected\u001b[0m\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2\u001b[0m\n\n   \u001b[3;35mCommand    First match on PATH\u001b[0m\n   \u001b[36mverslot    \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\verslot.exe\u001b[0m\n   \u001b[36mnode       \u001b[0m\u001b[31mC:\\Program Files\\nodejs\\node.exe\u001b[0m\n   \u001b[36mnpm        \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npm.exe\u001b[0m\n   \u001b[36mnpx        \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npx.exe\u001b[0m\n   \u001b[36myarn       \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\yarn.exe\u001b[0m\n   \u001b[36myarnpkg    \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\yarnpkg.exe\u001b[0m\n   \u001b[36mpnpm       \u001b[0m\u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\\pnpm.exe\u001b[0m\n\n   \u001b[90mStorage   C:\\Users\\admin\\AppData\\Local\\verslot\u001b[0m\n   \u001b[90mShims     C:\\Users\\admin\\AppData\\Local\\verslot\\shims\u001b[0m\n"
+    },
+    "verbose-unix": {
+      "stdout": "\u001b[31m✘ \u001b[0m PATH resolves node outside Verslot\n   \u001b[90mFound     /usr/local/bin/node\u001b[0m\n   \u001b[90mExpected  /home/admin/.verslot/shims/node\u001b[0m\n\n   Move this directory to the front of PATH:\n   \u001b[90m/home/admin/.verslot/shims\u001b[0m\n   Run \u001b[36mverslot doctor\u001b[0m again to verify the change.\n\n   \u001b[3;35mTool    Selection\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2\u001b[0m\n   \u001b[36mpnpm\u001b[0m    \u001b[90munselected\u001b[0m\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2\u001b[0m\n\n   \u001b[3;35mCommand    First match on PATH\u001b[0m\n   \u001b[36mverslot    \u001b[0m\u001b[90m/home/admin/.verslot/shims/verslot\u001b[0m\n   \u001b[36mnode       \u001b[0m\u001b[31m/usr/local/bin/node\u001b[0m\n   \u001b[36mnpm        \u001b[0m\u001b[90m/home/admin/.verslot/shims/npm\u001b[0m\n   \u001b[36mnpx        \u001b[0m\u001b[90m/home/admin/.verslot/shims/npx\u001b[0m\n   \u001b[36myarn       \u001b[0m\u001b[90m/home/admin/.verslot/shims/yarn\u001b[0m\n   \u001b[36myarnpkg    \u001b[0m\u001b[90m/home/admin/.verslot/shims/yarnpkg\u001b[0m\n   \u001b[36mpnpm       \u001b[0m\u001b[90m/home/admin/.verslot/shims/pnpm\u001b[0m\n\n   \u001b[90mStorage   /home/admin/.verslot\u001b[0m\n   \u001b[90mShims     /home/admin/.verslot/shims\u001b[0m\n"
     }
   },
   "plain": {
@@ -168,7 +213,16 @@ pre{font-size:var(--size,14px)}
       "stdout": "○  No tools selected.\n"
     },
     "doctor": {
-      "stdout": "   No issues found.\n"
+      "stdout": "✔  No issues found\n"
+    },
+    "download": {
+      "stderr": "⠙  Downloading node@18.20.8\n   ██████████████░░░░░░░░░░  60%  14.40 MB / 24.00 MB"
+    },
+    "download-40": {
+      "stderr": "⠙  Downloading node@18.20.8\n   ██████░░░░  60%  14.40 MB / 24.00 MB"
+    },
+    "incomplete": {
+      "stdout": "○  Verslot setup is incomplete\n\n   Run verslot setup and follow its PATH instructions.\n"
     },
     "install": {
       "stdout": "✔  Installed node@16.20.2\n"
@@ -189,6 +243,16 @@ pre{font-size:var(--size,14px)}
     "list-empty": {
       "stdout": "○  No tools installed yet.\n\n   Run verslot install \u003ctool>@\u003cversion> to get started.\n"
     },
+    "log": {
+      "stderr": "   Preparing node@18\n   Downloading node@18.20.8\n   Downloaded 12.00 MB/24.00 MB (50%)\n   Downloaded 24.00 MB/24.00 MB (100%)\n   Downloaded node@18.20.8 24.00 MB\n   Installing node@18.20.8\n",
+      "stdout": "✔  Installed node@18.20.8\n"
+    },
+    "missing-shims": {
+      "stdout": "✘  Missing shims for npm and npx\n   C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npm.exe\n   C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npx.exe\n\n   Run verslot setup from the installed Verslot executable.\n"
+    },
+    "missing-shims-unix": {
+      "stdout": "✘  Missing shims for npm and npx\n   /home/admin/.verslot/shims/npm\n   /home/admin/.verslot/shims/npx\n\n   Run verslot setup from the installed Verslot executable.\n"
+    },
     "progress": {
       "stderr": "⠋  Preparing node@18"
     },
@@ -196,19 +260,25 @@ pre{font-size:var(--size,14px)}
       "stdout": "   v16.20.2\n   v16.20.1\n   v16.20.0\n"
     },
     "self-newer": {
-      "stdout": "○  Verslot v0.10.1 is newer than the latest stable release v0.10.0\n"
+      "stdout": "○  Verslot v0.10.1 is newer than the latest stable release\n"
     },
     "self-update": {
       "stdout": "○  Verslot v0.10.1 is up to date\n"
     },
     "self-updated": {
-      "stdout": "✔  Updated Verslot v0.10.0 -> v0.10.1\n"
+      "stdout": "✔  Updated Verslot to v0.10.1\n"
     },
     "setup": {
       "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
     },
     "setup-unix": {
       "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+    },
+    "shadow": {
+      "stdout": "✘  PATH resolves node outside Verslot\n   Found     C:\\Program Files\\nodejs\\node.exe\n   Expected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\n\n   Move this directory to the front of PATH:\n   C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Check the extension order in PATHEXT.\n   Run verslot doctor again to verify the change.\n"
+    },
+    "shadow-unix": {
+      "stdout": "✘  PATH resolves node outside Verslot\n   Found     /usr/local/bin/node\n   Expected  /home/admin/.verslot/shims/node\n\n   Move this directory to the front of PATH:\n   /home/admin/.verslot/shims\n   Run verslot doctor again to verify the change.\n"
     },
     "shim-missing": {
       "stderr": "✘  No Node.js version selected.\n\n   Run verslot use node@\u003cversion> to select an installed version.\n"
@@ -218,6 +288,9 @@ pre{font-size:var(--size,14px)}
     },
     "uninstall-selected": {
       "stderr": "✘  node@16.20.2 is currently selected\n\n   Select another version or run verslot unuse node before uninstalling.\n"
+    },
+    "unknown": {
+      "stderr": "⠋  Downloading node@18.20.8 14.40 MB"
     },
     "unuse": {
       "stdout": "✔  Unselected node\n"
@@ -233,6 +306,12 @@ pre{font-size:var(--size,14px)}
     },
     "use-missing": {
       "stderr": "✘  node@16.20.2 is not installed\n\n   Run verslot install node@16.20.2 first.\n"
+    },
+    "verbose": {
+      "stdout": "✘  PATH resolves node outside Verslot\n   Found     C:\\Program Files\\nodejs\\node.exe\n   Expected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\n\n   Move this directory to the front of PATH:\n   C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Check the extension order in PATHEXT.\n   Run verslot doctor again to verify the change.\n\n   Tool    Selection\n   node    16.20.2\n   pnpm    unselected\n   yarn    4.9.2\n\n   Command    First match on PATH\n   verslot    C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\verslot.exe\n   node       C:\\Program Files\\nodejs\\node.exe\n   npm        C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npm.exe\n   npx        C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\npx.exe\n   yarn       C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\yarn.exe\n   yarnpkg    C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\yarnpkg.exe\n   pnpm       C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\pnpm.exe\n\n   Storage   C:\\Users\\admin\\AppData\\Local\\verslot\n   Shims     C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n"
+    },
+    "verbose-unix": {
+      "stdout": "✘  PATH resolves node outside Verslot\n   Found     /usr/local/bin/node\n   Expected  /home/admin/.verslot/shims/node\n\n   Move this directory to the front of PATH:\n   /home/admin/.verslot/shims\n   Run verslot doctor again to verify the change.\n\n   Tool    Selection\n   node    16.20.2\n   pnpm    unselected\n   yarn    4.9.2\n\n   Command    First match on PATH\n   verslot    /home/admin/.verslot/shims/verslot\n   node       /usr/local/bin/node\n   npm        /home/admin/.verslot/shims/npm\n   npx        /home/admin/.verslot/shims/npx\n   yarn       /home/admin/.verslot/shims/yarn\n   yarnpkg    /home/admin/.verslot/shims/yarnpkg\n   pnpm       /home/admin/.verslot/shims/pnpm\n\n   Storage   /home/admin/.verslot\n   Shims     /home/admin/.verslot/shims\n"
     }
   }
 }
@@ -245,6 +324,16 @@ const path=root+'\\.shims-previous\\verslot.exe'
 const installed='Installed '+target
 // Stable fragment, navigation group, title, invocation, output kind, text and optional hint.
 const scenes=[
+['shadow','Doctor','PATH conflict','doctor','err'],
+['verbose',null,'PATH conflict · verbose','doctor --verbose','err'],
+['missing-shims',null,'Missing shims','doctor','err'],
+['incomplete',null,'Setup incomplete','doctor','info','Verslot setup is incomplete','Run `verslot setup` and follow its PATH instructions.'],
+['doctor',null,'Health check passed','doctor','ok','No issues found.'],
+['download','Progress','Install timeline','install node@18','progress'],
+['unknown',null,'Unknown download size','install node@18','progress'],
+['log',null,'Redirected install','install node@18','log'],
+['progress',null,'Preparing a version','install node@18','progress','Preparing node@18'],
+['remote','Remote versions','List remote versions','list-remote node','remote','v16.20.2\nv16.20.1\nv16.20.0'],
 ['install-warning','Install & setup','Cleanup pending','install '+target,'warn',installed],
 ['install-cleanup-error',null,'Cleanup failed','install '+target,'err','Installation succeeded for '+target+', but cleanup failed'],
 ['install',null,'Install successful','install '+target,'ok',installed],
@@ -262,14 +351,11 @@ const scenes=[
 ['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
 ['uninstall',null,'Uninstall successful','uninstall '+target,'ok','Uninstalled '+target],
 ['shim-missing',null,'No Node.js selected','node -v','err','No Node.js version selected.','Run `verslot use node@<version>` to select an installed version.'],
-['remote','Remote & maintenance','Remote versions (sample)','list-remote node','remote','v16.20.2\nv16.20.1\nv16.20.0'],
-['doctor',null,'Health check passed','doctor','ok','No issues found.'],
-['self-update',null,'Up to date','self update','info','Verslot v0.10.1 is up to date'],
-['self-newer',null,'Newer local version','self update','info','Verslot v0.10.1 is newer than the latest stable release v0.10.0'],
-['self-updated',null,'Update completed','self update','ok','Updated Verslot v0.10.0 -> v0.10.1'],
+['self-update','Maintenance','Up to date','self update','info','Verslot v0.10.1 is up to date'],
+['self-newer',null,'Newer local version','self update','info','Verslot v0.10.1 is newer than the latest stable release'],
+['self-updated',null,'Update completed','self update','ok','Updated Verslot to v0.10.1'],
 ['symbols','Components','Status & emphasis','','symbols'],
-['table',null,'Table & markers','','list'],
-['progress',null,'Install progress','install node@18','progress','Preparing node@18']
+['table',null,'Table & markers','','list']
 ].map(([id,group,title,cmd,type,msg,tip])=>({id,group,title,cmd,type,msg,tip}))
 
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -293,9 +379,12 @@ const snapshots=JSON.parse($('rust-output').textContent)
 const ansiStyles={'31':'err','32':'ok','33':'warn','36':'cmd','90':'dim','3;35':'inventory-head'}
 function rustOutput(id,stream){
  const mode=document.body.classList.contains('mono')?'plain':'ansi'
- const key=id==='setup'&&$('platform').value==='Unix'?'setup-unix':id
+ let key=id
+ if((id==='setup'||doctorPaths(id))&&$('platform').value==='Unix')key+='-unix'
+ if(id==='download'&&$('width').value==='40')key+='-40'
  const sample=snapshots[mode][key]
- const text=stream==='all'?[sample.stdout,sample.stderr].filter(Boolean).join('\n'):sample[stream]
+ const combined=id==='log'?sample.stderr+sample.stdout:[sample.stdout,sample.stderr].filter(Boolean).join('\n')
+ const text=stream==='all'?combined:sample[stream]
  // Only interpret the paired SGR spans emitted by the CLI. Escape all snapshot text.
  return esc(text.replace(/\n$/,'')).replace(/\x1b\[([\d;]+)m([^\x1b]*)\x1b\[0m/g,(_,code,body)=>{
   const style=ansiStyles[code]
@@ -304,6 +393,62 @@ function rustOutput(id,stream){
 }
 
 const status={ok:paint('ok','✔'),info:paint('cmd','○'),warn:paint('warn','⚠'),err:paint('err','✘')}
+const resolved='node@18.20.8'
+const timeline=id=>id==='download'||id==='unknown'
+const stageAt=t=>t<10?'Preparing':t<110?'Downloading':t<120?'Installing':'Installed'
+function installFrame(id){
+ const t=Number($('frame').value)
+ const stage=stageAt(t)
+ const spinner=paint('cmd','⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[(t+(id==='download'?1:0))%10])
+ if(t===120)return status.ok+'  Installed '+resolved
+ const title=spinner+'  '+stage+' '+(t<10?'node@18':resolved)
+ if(stage!=='Downloading')return title
+ const percent=t-10
+ const bytes=240000*percent
+ const amount=bytes===0?'0 B':bytes<1000000?(bytes/1000).toFixed(2)+' kB':(bytes/1000000).toFixed(2)+' MB'
+ if(id==='unknown')return title+' '+amount
+ const width=$('width').value==='40'?10:24
+ const filled=Math.floor(width*percent/100)
+ const bar=paint('cmd','█'.repeat(filled))+paint('dim','░'.repeat(width-filled))
+ const ratio=paint('dim',amount+' / 24.00 MB')
+ return title+'\n'+indent(bar+'  '+String(percent).padStart(2)+'%  '+ratio)
+}
+const doctorPaths=id=>['shadow','verbose','missing-shims'].includes(id)
+function doctorReport(id){
+ const win=$('platform').value==='Windows'
+ const storage=win?root:'/home/admin/.verslot'
+ const sep=win?'\\':'/'
+ const shims=storage+sep+'shims'
+ const shim=name=>shims+sep+name+(win?'.exe':'')
+ const found=win?'C:\\Program Files\\nodejs\\node.exe':'/usr/local/bin/node'
+ const detail=(label,value)=>indent(paint('dim',label.padEnd(10)+value))
+ if(id==='missing-shims')return [
+  status.err+'  Missing shims for npm and npx',
+  indent(paint('dim',shim('npm'))),indent(paint('dim',shim('npx'))),'',
+  indent(hint('Run `verslot setup` from the installed Verslot executable.'))
+ ].join('\n')
+ const lines=[
+  status.err+'  PATH resolves node outside Verslot',
+  detail('Found',found),detail('Expected',shim('node')),'',
+  indent('Move this directory to the front of PATH:'),
+  indent(paint('dim',shims))
+ ]
+ if(win)lines.push(indent('Check the extension order in PATHEXT.'))
+ lines.push(indent(hint('Run `verslot doctor` again to verify the change.')))
+ if(id==='verbose'){
+  lines.push('',indent(paint('inventory-head','Tool    Selection')))
+  for(const [tool,version] of [['node','16.20.2'],['pnpm',null],['yarn','4.9.2']]){
+   lines.push(indent(paint('cmd',tool)+'    '+(version?paint('ok',version):paint('dim','unselected'))))
+  }
+  lines.push('',indent(paint('inventory-head','Command    First match on PATH')))
+  for(const name of ['verslot','node','npm','npx','yarn','yarnpkg','pnpm']){
+   const match=name==='node'?paint('err',found):paint('dim',shim(name))
+   lines.push(indent(paint('cmd',name.padEnd(11))+match))
+  }
+  lines.push('',detail('Storage',storage),detail('Shims',shims))
+ }
+ return lines.join('\n')
+}
 function designOutput(item,stream){
  const {id,type,tip}=item
  let msg=item.msg
@@ -319,8 +464,16 @@ function designOutput(item,stream){
   '',indent(paint('dim','Access denied (os error 5)')),
   indent(hint('Run `verslot install '+target+'` first.'))
  ].join('\n')
+ if(timeline(id))return installFrame(id)
  if(type==='progress')return paint('cmd','⠋')+'  '+msg
- if(type==='remote')return indent(msg)
+ if(id==='log'){
+  const log=indent(['Preparing node@18','Downloading '+resolved,'Downloaded 12.00 MB/24.00 MB (50%)','Downloaded 24.00 MB/24.00 MB (100%)','Downloaded '+resolved+' 24.00 MB','Installing '+resolved].join('\n'))
+  const line='✔  Installed '+resolved
+  return stream==='stdout'?line:stream==='stderr'?log:log+'\n'+line
+ }
+ if(doctorPaths(id))return doctorReport(id)
+ if(type==='remote')return indent(esc(msg))
+ if(item.cmd==='self update')return status[type]+'  '+esc(msg).replace(/v\d+\.\d+\.\d+/,version=>paint('cmd',version))
  if(id==='install-cleanup-error')return status.err+'  '+esc(msg)+'\n'+indent(paint('dim',root+'\\tmp\\install-123: Access denied (os error 5)'))
  if(type==='list'||type==='data')return inventory(type==='data')
  const success=status.ok+'  '+esc(msg)
@@ -356,19 +509,22 @@ for(const item of scenes){
  nav.append(button)
 }
 
+function outputLines(text){
+ return text.split('\n').map(line=>'<span class="line">'+line+'</span>').join('')
+}
 function card(item,design,stream){
  const article=document.createElement('article')
- const heading=design?'Design':'Current CLI · Rust snapshot'
+ const heading=design?(item.cmd&&!snapshots.ansi[item.id]?'Design · Preview only':'Design'):'Current CLI · Rust snapshot'
  article.innerHTML='<div class="label">'+heading+'<div class="actions"><button>Copy output</button></div></div><div class="term"><pre></pre></div>'
  const pre=article.querySelector('pre')
+ if(timeline(item.id))pre.className='timeline'
  if(item.cmd){
   const command=item.cmd==='node -v'?item.cmd:'verslot '+item.cmd
   pre.innerHTML='<span class="prompt">'+paint('ok','❯ ')+esc(command)+'</span>'
  }
  const output=document.createElement('span')
  output.className='out'
- const lines=(design?designOutput(item,stream):rustOutput(item.id,stream)).split('\n')
- output.innerHTML=lines.map(line=>'<span class="line">'+line+'</span>').join('')
+ output.innerHTML=outputLines(design?designOutput(item,stream):rustOutput(item.id,stream))
  pre.append(output)
  if($('width').value)pre.style.width=$('width').value+'ch'
  const copy=article.querySelector('button')
@@ -389,22 +545,47 @@ function card(item,design,stream){
  grid.append(article)
 }
 
+let timer
+function pause(){
+ clearInterval(timer)
+ timer=null
+ $('play').textContent=Number($('frame').value)===120?'Replay':'Play'
+}
+function renderFrame(){
+ const t=Number($('frame').value)
+ $('stage').textContent=stageAt(t)
+ $('meta').textContent=t===120?'Success · exit 0 · stdout':'Running · stderr'
+ grid.querySelector('.out').innerHTML=outputLines(installFrame(active().id))
+ if(t===120)pause()
+}
+$('play').onclick=()=>{
+ if(timer)return pause()
+ if(Number($('frame').value)===120)$('frame').value=0
+ $('play').textContent='Pause'
+ renderFrame()
+ timer=setInterval(()=>{$('frame').stepUp();renderFrame()},80)
+}
+$('frame').oninput=()=>{pause();renderFrame()}
 function draw(){
  const item=active()
  const {id,title,type,cmd}=item
- const component=!cmd
- const mode=component?'design':view
- const stream=type==='warn'?'stdout + stderr':type==='err'||type==='progress'?'stderr':'stdout'
+ pause()
+ const previewOnly=!snapshots.ansi[id]
+ const mode=previewOnly?'design':view
+ const fixedFrame=timeline(id)&&mode!=='design'
+ $('playback').hidden=!timeline(id)||fixedFrame
+ if(fixedFrame)$('frame').value=70
+ const mixed=type==='warn'||type==='log'
+ const stream=mixed?'stdout + stderr':doctorPaths(id)?'stdout':type==='err'||type==='progress'?'stderr':'stdout'
  const result=type==='progress'?'Running':type==='err'?'Failed · exit 1':type==='warn'?'Success with warning · exit 0':'Success · exit 0'
  $('title').textContent=title
- $('meta').textContent=component?'Component sample':result+' · '+stream
- $('stream').disabled=type!=='warn'
- if(type!=='warn')$('stream').value='all'
- $('platform').disabled=id!=='setup'
- if(id!=='setup')$('platform').value='Windows'
+ $('meta').textContent=!cmd?'Component sample':result+' · '+stream
+ $('stream').disabled=!mixed
+ if(!mixed)$('stream').value='all'
+ $('platform').disabled=id!=='setup'&&!doctorPaths(id)
  for(const button of nav.querySelectorAll('button'))button.setAttribute('aria-pressed',button.dataset.id===id)
  for(const button of $('mode').children){
-  button.disabled=component&&button.dataset.view!=='design'
+  button.disabled=previewOnly&&button.dataset.view!=='design'
   button.setAttribute('aria-pressed',button.dataset.view===mode)
  }
  const width=$('width').value
@@ -414,7 +595,16 @@ function draw(){
  grid.replaceChildren()
  if(mode!=='baseline')card(item,true,$('stream').value)
  if(mode!=='design')card(item,false,$('stream').value)
- $('note').textContent={
+ if(timeline(id)&&!fixedFrame)renderFrame()
+ $('note').textContent=fixedFrame?'Rust snapshots show a fixed frame at 14.40 MB. Switch to Design to play the full timeline.':{
+  download:'Drag the timeline or press Play. The second line tracks download progress. Only the installation result remains when the command finishes.',
+  unknown:'Without a reliable total, show bytes received and omit the percentage and bar.',
+  log:'Redirected output uses static lines. Select stdout for the result or stderr for progress.',
+  shadow:'Compare the first PATH match with the expected shim. Switch between Windows and Unix paths or open PATH conflict · verbose for the full report.',
+  verbose:'The same finding comes first. Selected versions and static PATH matches follow. Shell aliases, functions and caches are excluded.',
+  'missing-shims':'Both missing shims share one repair step. Doctor writes the report to stdout and exits with code 1.',
+  incomplete:'An incomplete setup is informational. No check failed.',
+  remote:'Three sample releases. Each line contains one v-prefixed version, including when stdout is redirected.',
   'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
   'install-cleanup-error':'The installation was committed. Cleaning up its temporary directory failed, so the command exited with an error.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
@@ -437,12 +627,13 @@ $('mono').onclick=()=>{
 }
 
 function navigate(){
+ $('frame').value=70
  draw()
  nav.querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'})
 }
 window.onhashchange=navigate
 document.onkeydown=e=>{
- if(e.target.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.target.matches('select,input')||e.altKey||e.ctrlKey||e.metaKey)return
  if(e.key==='Escape'){view='both';draw()}
  if(['ArrowLeft','ArrowRight'].includes(e.key)){
   e.preventDefault()
