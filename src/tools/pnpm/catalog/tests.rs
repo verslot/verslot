@@ -15,7 +15,9 @@ fn versions(names: &[&str]) -> Vec<Version> {
 
 fn catalog() -> Value {
     json!({"name":"pnpm","versions":{
-        "10.0.0":{"name":"pnpm","version":"10.0.0"},
+        "10.11.1":{"name":"pnpm","version":"10.11.1"},
+        "10.12.0":{"name":"pnpm","version":"10.12.0"},
+        "10.12.1":{"name":"pnpm","version":"10.12.1"},
         "12.9.0":{"name":"pnpm","version":"12.9.0"},
         "12.10.0":{"name":"pnpm","version":"12.10.0"},
         "12.11.0-beta":{"name":"pnpm","version":"12.11.0-beta"},
@@ -31,12 +33,15 @@ fn catalog() -> Value {
 #[test]
 fn discovery_lists_supported_official_versions_without_requiring_installation_assets() {
     let listed = parse_catalog(&catalog()).unwrap();
-    assert_eq!(listed, versions(&["10.0.0", "12.9.0", "12.10.0"]));
+    assert_eq!(
+        listed,
+        versions(&["10.12.1", "12.9.0", "12.10.0", "13.0.0"])
+    );
     let version = listed[0];
     let distribution = super::super::Distribution::current(version).unwrap();
-    let unverified = json!({"tag_name":"v10.0.0","draft":false,"prerelease":false,"assets":[{
+    let unverified = json!({"tag_name":"v10.12.1","draft":false,"prerelease":false,"assets":[{
         "name":distribution.filename,"state":"uploaded","size":4,
-        "browser_download_url":format!("{}/v10.0.0/{}",super::super::DOWNLOADS,distribution.filename),
+        "browser_download_url":format!("{}/v10.12.1/{}",super::super::DOWNLOADS,distribution.filename),
         "digest":null
     }]});
     assert!(super::super::select_asset(&unverified, version, &distribution).is_err());
@@ -103,11 +108,11 @@ fn repeated_queries_fetch_compressed_catalog_updates_and_report_network_failures
     let agent = crate::download::tests::local_agent();
     assert_eq!(
         parse_catalog(&fetch_metadata(&agent, &url).unwrap()).unwrap(),
-        versions(&["10.0.0", "12.9.0", "12.10.0"])
+        versions(&["10.12.1", "12.9.0", "12.10.0", "13.0.0"])
     );
     assert_eq!(
         parse_catalog(&fetch_metadata(&agent, &url).unwrap()).unwrap(),
-        versions(&["10.0.0", "12.9.0", "12.10.0", "12.11.0"])
+        versions(&["10.12.1", "12.9.0", "12.10.0", "12.11.0", "13.0.0"])
     );
     assert!(fetch_metadata(&agent, &url).unwrap_err().contains("503"));
     server.join().unwrap();

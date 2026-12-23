@@ -38,7 +38,7 @@ impl FromStr for Tool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version {
     pub major: u32,
     pub minor: u32,
@@ -76,6 +76,14 @@ impl VersionRequest {
 
     pub(crate) fn exact(&self) -> Option<Target> {
         (self.components == 3).then_some(self.target)
+    }
+
+    pub(crate) fn is_below(&self, minimum: Version) -> bool {
+        self.target.version < minimum
+            && !self.matches(&Target {
+                tool: self.tool(),
+                version: minimum,
+            })
     }
 
     pub(crate) fn matches(&self, target: &Target) -> bool {
