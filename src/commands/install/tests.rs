@@ -28,6 +28,7 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
     use sha2::{Digest, Sha256};
     for (request, expected) in [
         ("pnpm@10", "10.26.1"),
+        ("pnpm@10.12", "10.12.1"),
         ("pnpm@11.28", "11.28.13"),
         ("pnpm@12.2", "12.2.9"),
         ("pnpm@12.2.9", "12.2.9"),
@@ -44,9 +45,11 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
             &mut Progress::Silent,
             || {
                 assert_ne!(request, "pnpm@12.2.9", "exact requests bypass the catalog");
-                Ok(["10.26.1", "11.28.13", "12.2.8", "12.2.9", "12.20.0"]
-                    .map(|version| format!("pnpm@{version}").parse::<Target>().unwrap().version)
-                    .to_vec())
+                Ok([
+                    "10.12.1", "10.26.1", "11.28.13", "12.2.8", "12.2.9", "12.20.0",
+                ]
+                .map(|version| format!("pnpm@{version}").parse::<Target>().unwrap().version)
+                .to_vec())
             },
             |version, archive, _| {
                 assert_eq!(version, target.version);

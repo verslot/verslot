@@ -101,6 +101,7 @@ fn samples(color: bool) -> Value {
             "stdout": success,
         },
         "install-existing": {"stdout": result(AlreadyInstalled(node))},
+        "pnpm-minimum": {"stderr": error(&format!("install pnpm@10.12.0: {}", crate::tools::pnpm::unsupported_version_message()))},
         "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims")},
         "setup-unix": {"stdout": setup("/home/admin/.verslot/shims")},
         "use": {"stdout": result(Selected(node))},

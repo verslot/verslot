@@ -169,7 +169,12 @@ fn platform_artifact_names_follow_each_official_distribution_generation() {
             "pnpm-linux-arm64.tar.gz",
         ),
     ] {
-        for (version, expected) in [("10.26.1", old), ("11.28.13", new), ("12.26.0", new)] {
+        for (version, expected) in [
+            ("10.12.1", old),
+            ("11.28.13", new),
+            ("12.26.0", new),
+            ("13.0.0", new),
+        ] {
             assert_eq!(
                 Distribution::for_platform(target(version).version, os, arch, environment)
                     .unwrap()
@@ -180,7 +185,6 @@ fn platform_artifact_names_follow_each_official_distribution_generation() {
     }
     for (version, os, arch, environment) in [
         ("9.0.0", "linux", "x86_64", "gnu"),
-        ("13.0.0", "linux", "x86_64", "gnu"),
         ("12.0.0", "linux", "x86_64", "musl"),
         ("12.0.0", "windows", "x86", ""),
         ("12.0.0", "freebsd", "x86_64", ""),
@@ -193,7 +197,7 @@ fn platform_artifact_names_follow_each_official_distribution_generation() {
 
 #[test]
 fn latest_discovery_requires_a_supported_stable_published_release_tag() {
-    for version in ["10.0.0", "11.28.13", "12.28.0"] {
+    for version in ["10.12.1", "11.28.13", "12.28.0", "13.0.0"] {
         let release = json!({
             "tag_name":format!("v{version}"),"draft":false,"prerelease":false
         });
@@ -208,7 +212,7 @@ fn latest_discovery_requires_a_supported_stable_published_release_tag() {
         ("tag_name", Value::Null),
         ("tag_name", json!(12)),
         ("tag_name", json!("v9.15.9")),
-        ("tag_name", json!("v13.0.0")),
+        ("tag_name", json!("v10.12.0")),
         ("tag_name", json!("v12.28.0-rc.1")),
         ("tag_name", json!("v12.28.0+build")),
         ("tag_name", json!("v12.028.0")),
@@ -354,8 +358,8 @@ fn verified_streams_preserve_exclusive_files_and_reject_tampering_or_truncation(
 }
 
 #[test]
-fn all_three_generations_install_without_executing_node_and_keep_runtime_resources() {
-    for version in ["10.26.1", "11.28.13", "12.26.0"] {
+fn standalone_installs_keep_runtime_resources_without_executing_node() {
+    for version in ["10.12.1", "11.28.13", "12.26.0", "13.0.0"] {
         let fixture = Fixture::new();
         let target = target(version);
         let bytes = archive_fixture(target.version);

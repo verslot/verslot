@@ -19,6 +19,22 @@ fn select_pnpm(fixture: &Fixture, version: &str) {
 }
 
 #[test]
+fn pnpm_install_reports_the_minimum_version() {
+    let fixture = Fixture::new();
+    for version in ["9", "10.11", "10.11.1", "10.12.0"] {
+        fixture
+            .manager()
+            .args(["install", &format!("pnpm@{version}")])
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains(
+                "Verslot supports pnpm 10.12.1 or later.",
+            ));
+    }
+    fixture.finish();
+}
+
+#[test]
 fn standalone_pnpm_runs_without_node_and_inherits_project_version_configuration() {
     let fixture = Fixture::new();
     fixture.seed_pnpm("12.26.0");

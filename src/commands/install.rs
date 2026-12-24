@@ -16,6 +16,7 @@ use crate::storage::mutation::{
 use crate::target::{Target, Tool, Version, VersionRequest};
 use crate::terminal::progress::Progress;
 use crate::tools::node::NodePlatform;
+use crate::tools::pnpm;
 
 type InstallOutcome = (CommandOutcome, Vec<CleanupWarning>);
 
@@ -51,6 +52,9 @@ fn install_requested_with_progress(
     let target = if let Some(target) = request.exact() {
         target
     } else {
+        if request.tool() == Tool::Pnpm && request.is_below(pnpm::MIN_VERSION) {
+            return Err(pnpm::unsupported_version_message());
+        }
         let resolved = progress
             .delayed_stage(&format!("Preparing {request}"), fetch_versions)
             .and_then(|versions| {

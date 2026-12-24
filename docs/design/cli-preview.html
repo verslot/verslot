@@ -144,6 +144,9 @@ pre{font-size:var(--size,14px)}
     "missing-shims-unix": {
       "stdout": "\u001b[31m✘ \u001b[0m Missing shims for npm and npx\n   \u001b[90m/home/admin/.verslot/shims/npm\u001b[0m\n   \u001b[90m/home/admin/.verslot/shims/npx\u001b[0m\n\n   Run \u001b[36mverslot setup\u001b[0m from the installed Verslot executable.\n"
     },
+    "pnpm-minimum": {
+      "stderr": "\u001b[31m✘ \u001b[0m Failed to install pnpm@10.12.0\n   \u001b[90mVerslot supports pnpm 10.12.1 or later.\u001b[0m\n"
+    },
     "progress": {
       "stderr": "\u001b[36m⠋\u001b[0m  Preparing node@18"
     },
@@ -253,6 +256,9 @@ pre{font-size:var(--size,14px)}
     "missing-shims-unix": {
       "stdout": "✘  Missing shims for npm and npx\n   /home/admin/.verslot/shims/npm\n   /home/admin/.verslot/shims/npx\n\n   Run verslot setup from the installed Verslot executable.\n"
     },
+    "pnpm-minimum": {
+      "stderr": "✘  Failed to install pnpm@10.12.0\n   Verslot supports pnpm 10.12.1 or later.\n"
+    },
     "progress": {
       "stderr": "⠋  Preparing node@18"
     },
@@ -338,6 +344,7 @@ const scenes=[
 ['install-cleanup-error',null,'Cleanup failed','install '+target,'err','Installation succeeded for '+target+', but cleanup failed'],
 ['install',null,'Install successful','install '+target,'ok',installed],
 ['install-existing',null,'Already installed','install '+target,'info',target+' is already installed'],
+['pnpm-minimum',null,'Unsupported pnpm version','install pnpm@10.12.0','err','Failed to install pnpm@10.12.0','Verslot supports pnpm 10.12.1 or later.'],
 ['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
 ['use','Version selection','Select version','use '+target,'ok','Selected '+target],
 ['use-existing',null,'Already selected','use '+target,'info',target+' is already selected'],
@@ -483,6 +490,7 @@ function designOutput(item,stream){
  if(type==='remote')return indent(esc(msg))
  if(item.cmd==='self update')return status[type]+'  '+esc(msg).replace(/v\d+\.\d+\.\d+/,version=>paint('cmd',version))
  if(id==='install-cleanup-error')return status.err+'  '+esc(msg)+'\n'+indent(paint('dim',root+'\\tmp\\install-123: Access denied (os error 5)'))
+ if(id==='pnpm-minimum')return status.err+'  '+esc(msg)+'\n'+indent(paint('dim',tip))
  if(type==='list'||type==='data')return inventory(type==='data')
  const success=status.ok+'  '+esc(msg)
  if(type==='warn'){
@@ -617,6 +625,7 @@ function draw(){
   incomplete:'An incomplete setup is informational. No check failed.',
   remote:'Three sample releases. Each line contains one v-prefixed version, including when stdout is redirected.',
   'install-warning':'Installation succeeded, but Windows blocked cleanup. Switch between stdout and stderr to inspect the result and warning separately.',
+  'pnpm-minimum':'Requests below 10.12.1 fail before any network access. The error goes to stderr and the command exits with code 1.',
   'install-cleanup-error':'The installation was committed. Cleaning up its temporary directory failed, so the command exited with an error.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
   list:'The Status column shows "current" for each selected version and stays blank for other versions.',

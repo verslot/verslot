@@ -19,6 +19,16 @@ const RECEIPT: &str = ".verslot-install";
 
 pub(crate) mod catalog;
 
+pub(crate) const MIN_VERSION: Version = Version {
+    major: 10,
+    minor: 12,
+    patch: 1,
+};
+
+pub(crate) fn unsupported_version_message() -> String {
+    format!("Verslot supports pnpm {MIN_VERSION} or later.")
+}
+
 #[derive(Debug)]
 pub(crate) struct Distribution {
     filename: String,
@@ -42,10 +52,8 @@ impl Distribution {
         arch: &str,
         environment: &str,
     ) -> Result<Self, String> {
-        if !(10..=12).contains(&version.major) {
-            return Err(
-                "unsupported pnpm version: expected a stable 10.x, 11.x or 12.x release".to_owned(),
-            );
+        if version < MIN_VERSION {
+            return Err(unsupported_version_message());
         }
         let arch = match arch {
             "x86_64" => "x64",
@@ -101,9 +109,7 @@ fn parse_release_tag(tag: &str) -> Option<Version> {
 
 fn parse_supported_version(version: &str) -> Option<Version> {
     let target = format!("pnpm@{version}").parse::<Target>().ok()?;
-    (10..=12)
-        .contains(&target.version.major)
-        .then_some(target.version)
+    (target.version >= MIN_VERSION).then_some(target.version)
 }
 
 fn select_asset(
