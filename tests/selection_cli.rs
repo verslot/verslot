@@ -7,25 +7,34 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 
 struct Fixture {
+    parent: PathBuf,
     directory: PathBuf,
     root: PathBuf,
 }
 
 impl Fixture {
     fn new() -> Self {
+        Self::new_in(std::env::temp_dir())
+    }
+
+    fn new_in(parent: PathBuf) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
+        let directory = parent.join(format!(
             "verslot-selection-cli-{}-{nonce}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::create_dir(&directory).unwrap();
         let root = directory.join(if cfg!(windows) { "verslot" } else { ".verslot" });
-        Self { directory, root }
+        Self {
+            parent,
+            directory,
+            root,
+        }
     }
 
     fn command(&self) -> Command {
@@ -103,9 +112,9 @@ impl Fixture {
             #[cfg(windows)]
             junction::delete(&current).unwrap();
         }
-        let temporary = fs::canonicalize(std::env::temp_dir()).unwrap();
+        let parent = fs::canonicalize(self.parent).unwrap();
         let resolved = fs::canonicalize(&self.directory).unwrap();
-        assert_eq!(resolved.parent(), Some(temporary.as_path()));
+        assert_eq!(resolved.parent(), Some(parent.as_path()));
         fs::remove_dir_all(resolved).unwrap();
     }
 }
@@ -577,7 +586,7 @@ fn unfinished_switch_blocks_queries_and_writers_but_keeps_list_available() {
     fixture.finish();
 }
 
-// A copied native test binary identifies its adjacent installation receipt.
+// A native test binary identifies its adjacent installation receipt.
 // This fixture exercises executable lookup without Node.js, a shell or a compiler.
 #[test]
 fn synthetic_node_reports_its_receipt() {
@@ -597,15 +606,33 @@ fn synthetic_node_reports_its_receipt() {
 
 #[test]
 fn fixed_entry_and_controlled_path_execute_selected_payload_after_switch() {
+    let binary = std::env::current_exe().unwrap();
+    // Keep Linux hard links on the same filesystem even when /tmp is a separate mount.
+    #[cfg(target_os = "linux")]
+    let fixture = Fixture::new_in(binary.parent().unwrap().to_owned());
+    #[cfg(not(target_os = "linux"))]
     let fixture = Fixture::new();
     let executable_name = if cfg!(windows) { "node.exe" } else { "node" };
+    #[cfg(target_os = "linux")]
+    let mut writers = Vec::new();
     for version in ["22.0.0", "24.0.0"] {
         fixture.seed(version);
-        fs::copy(
-            std::env::current_exe().unwrap(),
-            fixture.executable_directory(version).join(executable_name),
-        )
-        .unwrap();
+        let executable = fixture.executable_directory(version).join(executable_name);
+        #[cfg(target_os = "linux")]
+        {
+            // Model a concurrent fork retaining the placeholder's writable descriptor.
+            // Copying over that inode would make exec fail with ETXTBSY.
+            writers.push(
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(&executable)
+                    .unwrap(),
+            );
+            fs::remove_file(&executable).unwrap();
+            fs::hard_link(&binary, &executable).unwrap();
+        }
+        #[cfg(not(target_os = "linux"))]
+        fs::copy(&binary, &executable).unwrap();
     }
     let entry = fixture.root.join(if cfg!(windows) {
         "current/node"
