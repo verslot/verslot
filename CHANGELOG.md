@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.12.0 — 2026-12-25
+
+### Breaking Changes
+
+- **install** [**breaking**] require pnpm 10.12.1 or later and remove the major version cap (#76)
+
+  Verslot no longer accepts pnpm versions below 10.12.1, including existing installations. Select pnpm 10.12.1 or later before upgrading Verslot.
+
+### Features
+
+- **install** [**breaking**] require pnpm 10.12.1 or later and remove the major version cap (#76)
+
 ## v0.11.0 — 2026-12-22
 
 ### Features
