@@ -14,9 +14,9 @@ A managed tool with at least one locally installed version, independently of
 whether it has a global selection.
 
 **Global selection**:
-The version selected for a managed tool across directories until the user
-changes or clears the selection. Each tool's selection is independent and may be
-absent even when versions are installed.
+An exact, machine-local default stored as a directory link for one managed
+tool. It stays fixed until changed or cleared and may be absent even when
+versions are installed.
 A tool may apply its own project configuration after startup; this does not
 change the global selection.
 
@@ -41,6 +41,18 @@ a string containing one to three numeric version components or `latest`.
 Validity is independent of whether a matching version is installed. An invalid
 value affects only its tool. Malformed TOML or a non-table `tools` entry
 invalidates the document.
+
+**Effective request**:
+The nearest project declaration for a tool, or its exact global selection
+if no project file declares it. A nearer declaration shadows farther ones
+and the global selection, even when invalid or unavailable.
+
+**Effective selection**:
+The complete local installation selected for a tool in a working directory.
+An exact request selects only that version. A partial request selects the
+numerically newest match by whole components. `latest` considers all installed
+versions of that tool. A missing match differs from having no request, and
+any corrupt match fails resolution for that tool.
 
 **Resolved target**:
 A tool and complete major, minor and patch version identifying one release.

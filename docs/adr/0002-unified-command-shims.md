@@ -2,11 +2,27 @@
 
 Use `<storage>/shims` for both `verslot` and installed tool commands,
 replacing tool-specific PATH entries so adding a tool never requires another
-PATH change. Each managed command uses that tool's global selection and fails
+PATH change. Each managed command uses its supplying tool's effective selection and fails
 when the selection cannot be resolved, without falling back to system commands
 or installing on demand. This adds launch-time dispatch in exchange for a stable
 entry point across tools; legacy PATH compatibility is not a requirement during
 early development.
+
+Under [Issue #53](https://github.com/verslot/verslot/issues/53), look up only
+the required tool on each launch, starting in the working directory and
+checking `verslot.toml` up to and including the filesystem root. Neither home
+nor Git boundaries stop lookup. The nearest declaration wins. Only an
+undeclared tool uses its exact global link. Never consult a shadowed link
+during resolution. Diagnostics can inspect the entire chain separately.
+
+Resolve partial requests by numeric component and `latest` against local
+installations each time, without caching or initializing storage. An invalid
+or unavailable declaration, or any corrupt match, fails that tool. A file
+error blocks only tools still searching. Node.js, npm and npx share one
+selection. Preserve Yarn's Node.js lookup on PATH and native Yarn and pnpm
+project delegation. [Issue #83](https://github.com/verslot/verslot/issues/83)
+defines the resolver. [Issue #85](https://github.com/verslot/verslot/issues/85)
+integrates it with launch.
 
 Installation automatically adds the installed tool's command shims and the
 Verslot entry point under the existing mutation lock, with or without a global

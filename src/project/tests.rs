@@ -74,7 +74,7 @@ fn unknown_entries_and_original_formatting_survive_parsing() {
     assert_eq!(root["extra"]["x"].as_integer(), Some(2));
     assert_eq!(
         project.declaration(Tool::Node),
-        Ok(Some(Declaration::Numeric("node@22".parse().unwrap())))
+        Ok(Some("node@22".parse().unwrap()))
     );
     assert_eq!(project.declaration(Tool::Yarn), Ok(None));
 }
@@ -85,13 +85,13 @@ fn all_tools_accept_numeric_requests_and_latest() {
         for value in ["0", "24", "11.2", "4.9.2", "4294967295"] {
             let project = Project::parse(format!("tools.{tool} = '{value}'")).unwrap();
             let request = format!("{tool}@{value}").parse().unwrap();
-            assert_eq!(
-                project.declaration(tool),
-                Ok(Some(Declaration::Numeric(request)))
-            );
+            assert_eq!(project.declaration(tool), Ok(Some(request)));
         }
         let project = Project::parse(format!("tools = {{ {tool} = 'latest' }}")).unwrap();
-        assert_eq!(project.declaration(tool), Ok(Some(Declaration::Latest)));
+        assert_eq!(
+            project.declaration(tool),
+            Ok(Some(VersionRequest::latest(tool)))
+        );
     }
 }
 
@@ -124,12 +124,12 @@ fn invalid_tool_values_do_not_poison_siblings() {
         assert!(project.declaration(Tool::Node).is_err(), "{value}");
         assert_eq!(
             project.declaration(Tool::Pnpm),
-            Ok(Some(Declaration::Latest))
+            Ok(Some(VersionRequest::latest(Tool::Pnpm)))
         );
-        assert!(matches!(
+        assert_eq!(
             project.declaration(Tool::Yarn),
-            Ok(Some(Declaration::Numeric(_)))
-        ));
+            Ok(Some("yarn@4".parse().unwrap()))
+        );
     }
 }
 
@@ -233,4 +233,79 @@ fn sharing_violation_is_not_absence() {
         .open(dir.file())
         .unwrap();
     assert!(Project::read(&dir.0).is_err());
+}
+
+#[test]
+fn nested_requests_cross_home_and_git_and_inspection_reaches_root() {
+    let workspace = TestDirectory::new();
+    let home = workspace.0.join("home");
+    let project = home.join("project");
+    let web = project.join("packages/web");
+    let cwd = web.join("src");
+    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir(project.join(".git")).unwrap();
+    fs::write(workspace.file(), "[tools]\nnode='24'\npnpm='11'").unwrap();
+    fs::write(project.join("verslot.toml"), "tools.node='22'").unwrap();
+    fs::write(web.join("verslot.toml"), "tools.yarn='4'").unwrap();
+
+    let single = Discovery::find(&cwd, &[Tool::Node], Lookup::Nearest);
+    assert_eq!(single.nearest.len(), 1);
+    let all = Discovery::find(&cwd, &Tool::ALL, Lookup::Inspect);
+    for (tool, directory, value) in [
+        (Tool::Node, &project, "22"),
+        (Tool::Pnpm, &workspace.0, "11"),
+        (Tool::Yarn, &web, "4"),
+    ] {
+        let (path, request) = &all.nearest[&tool];
+        assert_eq!(path, &directory.join("verslot.toml"));
+        assert_eq!(
+            request.as_ref().unwrap().to_string(),
+            format!("{tool}@{value}")
+        );
+    }
+    assert_eq!(
+        all.chain
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect::<Vec<_>>(),
+        cwd.ancestors()
+            .map(|p| p.join("verslot.toml"))
+            .collect::<Vec<_>>()
+    );
+    let (_, shadowed) = all
+        .chain
+        .iter()
+        .find(|(path, _)| *path == workspace.file())
+        .unwrap();
+    assert_eq!(
+        shadowed
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .declaration(Tool::Node),
+        Ok(Some("node@24".parse().unwrap()))
+    );
+}
+
+#[test]
+fn inspection_retains_shadowed_errors_and_blocks_only_unresolved_tools() {
+    let dir = TestDirectory::new();
+    let cwd = dir.0.join("child");
+    fs::create_dir(&cwd).unwrap();
+    fs::write(cwd.join("verslot.toml"), "tools.node='22'").unwrap();
+    fs::write(dir.file(), "tools = false").unwrap();
+    let found = Discovery::find(&cwd, &Tool::ALL, Lookup::Inspect);
+    assert!(found.chain[1].1.is_err());
+    assert!(found.nearest[&Tool::Node].1.is_ok());
+    for tool in [Tool::Pnpm, Tool::Yarn] {
+        let (path, result) = &found.nearest[&tool];
+        assert_eq!(path, &dir.file());
+        assert!(result.as_ref().unwrap_err().contains("table"));
+    }
+    fs::write(dir.file(), "tools.node=false").unwrap();
+    let found = Discovery::find(&cwd, &[Tool::Node], Lookup::Inspect);
+    assert!(found.nearest[&Tool::Node].1.is_ok());
+    let parent = found.chain[1].1.as_ref().unwrap().as_ref().unwrap();
+    assert!(parent.declaration(Tool::Node).is_err());
 }
