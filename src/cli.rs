@@ -93,8 +93,9 @@ pub(crate) enum Command {
     },
     /// Install a tool version.
     Install {
-        /// Exact version, major, or major.minor; partial versions install the newest remote match.
-        #[arg(value_name = "TOOL@VERSION")]
+        /// Use node, pnpm or yarn with no version or @latest for the latest official release.
+        /// A major or major.minor installs the newest remote match. Exact versions are also accepted.
+        #[arg(value_name = "TOOL[@VERSION]", value_parser = VersionRequest::parse_install)]
         target: VersionRequest,
     },
     /// Uninstall a tool version.
