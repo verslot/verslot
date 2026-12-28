@@ -1,4 +1,6 @@
-//! Discover project requests independently of storage and installed versions.
+//! Project request discovery and nearest-file editing, independent of installations.
+
+pub(crate) mod edit;
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -93,12 +95,6 @@ impl Project {
         check_file(&file.metadata()?)?;
         let mut bytes = Vec::new();
         file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "verslot.toml exceeds 64 KiB",
-            ));
-        }
         let text = String::from_utf8(bytes).map_err(|_| {
             io::Error::new(io::ErrorKind::InvalidData, "verslot.toml must be UTF-8")
         })?;
@@ -106,6 +102,12 @@ impl Project {
     }
 
     fn parse(text: String) -> io::Result<Self> {
+        if text.len() as u64 > MAX_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "verslot.toml exceeds 64 KiB",
+            ));
+        }
         let document = Document::parse(text)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         if document
@@ -133,12 +135,15 @@ impl Project {
         let value = item
             .as_str()
             .ok_or_else(|| format!("tools.{tool} must be a string"))?;
-        if value == "latest" {
-            return Ok(Some(VersionRequest::latest(tool)));
-        }
-        let request = format!("{tool}@{value}").parse::<VersionRequest>()?;
-        Ok(Some(request))
+        parse_declaration(tool, value).map(Some)
     }
+}
+
+fn parse_declaration(tool: Tool, value: &str) -> Result<VersionRequest, String> {
+    if value == "latest" {
+        return Ok(VersionRequest::latest(tool));
+    }
+    format!("{tool}@{value}").parse()
 }
 
 fn check_file(metadata: &fs::Metadata) -> io::Result<()> {

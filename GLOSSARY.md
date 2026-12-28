@@ -54,6 +54,13 @@ numerically newest match by whole components. `latest` considers all installed
 versions of that tool. A missing match differs from having no request, and
 any corrupt match fails resolution for that tool.
 
+**Project edit destination**:
+The first `verslot.toml` found from the working directory up to and including
+the filesystem root. Home has no special status. The nearest file can differ
+from the file supplying an inherited declaration. Removal stops at the nearest
+file and keeps an empty tools table. Only a write with no file in the chain
+creates one in the working directory.
+
 **Resolved target**:
 A tool and complete major, minor and patch version identifying one release.
 
