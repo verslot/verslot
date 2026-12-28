@@ -1,0 +1,113 @@
+//! Read a single project file without searching ancestors or checking installations.
+
+use std::fs::{self, OpenOptions};
+use std::io::{self, Read};
+use std::path::Path;
+
+use toml_edit::Document;
+
+use crate::storage::mutation::is_link;
+use crate::target::{Tool, VersionRequest};
+
+const MAX_BYTES: u64 = 64 * 1024;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Declaration {
+    Latest,
+    Numeric(VersionRequest),
+}
+
+#[derive(Debug)]
+pub(crate) struct Project {
+    // Keep unknown entries, comments and original bytes for diagnostics and edits.
+    pub(crate) document: Document<String>,
+}
+
+impl Project {
+    pub(crate) fn read(directory: &Path) -> io::Result<Option<Self>> {
+        let path = directory.join("verslot.toml");
+        let entry = match fs::symlink_metadata(&path) {
+            Ok(entry) => entry,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        check_file(&entry)?;
+
+        // The entry can change between inspection and open. Do not follow a
+        // replacement link or block on a FIFO, and check the opened handle too.
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+        }
+        let file = options.open(path)?;
+        check_file(&file.metadata()?)?;
+        let mut bytes = Vec::new();
+        file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "verslot.toml exceeds 64 KiB",
+            ));
+        }
+        let text = String::from_utf8(bytes).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidData, "verslot.toml must be UTF-8")
+        })?;
+        Self::parse(text).map(Some)
+    }
+
+    fn parse(text: String) -> io::Result<Self> {
+        let document = Document::parse(text)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        if document
+            .as_table()
+            .get("tools")
+            .is_some_and(|item| !item.is_table_like())
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "tools must be a table",
+            ));
+        }
+        Ok(Self { document })
+    }
+
+    pub(crate) fn declaration(&self, tool: Tool) -> Result<Option<Declaration>, String> {
+        let Some(item) = self
+            .document
+            .as_table()
+            .get("tools")
+            .and_then(|tools| tools.get(tool.to_string()))
+        else {
+            return Ok(None);
+        };
+        let value = item
+            .as_str()
+            .ok_or_else(|| format!("tools.{tool} must be a string"))?;
+        if value == "latest" {
+            return Ok(Some(Declaration::Latest));
+        }
+        let request = format!("{tool}@{value}").parse::<VersionRequest>()?;
+        Ok(Some(Declaration::Numeric(request)))
+    }
+}
+
+fn check_file(metadata: &fs::Metadata) -> io::Result<()> {
+    if is_link(metadata) || !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "verslot.toml must be a regular file, not a link or reparse point",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;
