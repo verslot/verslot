@@ -119,6 +119,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
         with:
           persist-credentials: false
 
@@ -144,25 +145,16 @@ jobs:
         shell: pwsh
         run: .github/scripts/test_windows_installer.ps1 -Executable (Resolve-Path target/debug/verslot.exe)
 
-  # Verify installation progress in a native Unix PTY and with redirected stderr.
-  terminal-acceptance:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      # Keep Unix acceptance independent of earlier Rust test failures.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: terminal-python
+        if: "!cancelled() && runner.os != 'Windows' && steps.checkout.outcome == 'success'"
         with:
           python-version: "3.12"
 
       - name: Native PTY and redirected installation progress
+        if: "!cancelled() && steps.terminal-python.outcome == 'success'"
+        timeout-minutes: 20
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -170,7 +162,7 @@ jobs:
           python .github/scripts/check_terminal_progress.py
 
       - name: Preserve native terminal acceptance evidence
-        if: always()
+        if: always() && steps.terminal-python.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: terminal-acceptance-${{ matrix.os }}
