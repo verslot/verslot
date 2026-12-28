@@ -20,6 +20,9 @@ mod self_update;
 #[path = "shim_cli/pnpm.rs"]
 mod pnpm;
 
+#[path = "shim_cli/project.rs"]
+mod project;
+
 struct Fixture {
     directory: PathBuf,
     root: PathBuf,

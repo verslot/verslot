@@ -14,7 +14,7 @@ verslot uninstall pnpm@12.26.0
 
 Replace the uninstall example with the complete version you installed.
 Installation resolves partial versions to the newest official catalog match;
-selection resolves them to the newest installed match. Selected versions cannot
+selection resolves them to the newest installed match. Globally selected versions cannot
 be uninstalled. Installation automatically adds the pnpm shim to the shared
 PATH directory. Rerun `setup` after final removal to remove its entry.
 
@@ -51,10 +51,12 @@ standard streams, exit status and interrupts through to the selected pnpm.
 
 pnpm keeps its native project configuration, including downloading and running
 a version declared by `packageManager` or `devEngines.packageManager`.
-`verslot current` reports the global starting version even after delegation.
+`verslot current` reports the global selection, which may differ from both
+the version chosen by `verslot.toml` and the one pnpm delegates to.
 pnpm's own versions and caches remain outside Verslot's inventory.
-A present Verslot shim with a missing or invalid global selection reports an
-error before pnpm starts, without downloading or falling back to another pnpm.
+The shim uses the nearest `tools.pnpm` declaration in `verslot.toml`, falling
+back to the global selection only when no declaration exists. If the selected
+version is unavailable, Verslot stops before starting pnpm or downloading anything.
 
 See [pnpm installation](https://pnpm.io/installation) and
 [project package-manager declarations](https://pnpm.io/package_json#packagemanager)
