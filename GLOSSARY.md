@@ -35,6 +35,13 @@ release or a major/minor release series whose supplied components must match.
 For installation, a bare tool name and `@latest` both request the latest official
 remote release.
 
+**Project declaration**:
+A managed tool's entry in the `[tools]` table of `verslot.toml`. Its value is
+a string containing one to three numeric version components or `latest`.
+Validity is independent of whether a matching version is installed. An invalid
+value affects only its tool. Malformed TOML or a non-table `tools` entry
+invalidates the document.
+
 **Resolved target**:
 A tool and complete major, minor and patch version identifying one release.
 
