@@ -211,7 +211,7 @@ fn unreadable_file_is_not_absent() {
     use std::os::unix::fs::PermissionsExt;
     let dir = TestDirectory::new();
     fs::write(dir.file(), "").unwrap();
-    fs::set_permissions(dir.file(), fs::Permissions::from_mode(0)).unwrap();
+    fs::set_permissions(dir.file(), fs::Permissions::from_mode(0o000)).unwrap();
     // Privileged test runners can still read files with mode 000.
     if fs::File::open(dir.file()).is_err() {
         assert_eq!(
