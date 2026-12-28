@@ -30,7 +30,13 @@ pub(crate) fn install(request: &VersionRequest) -> Result<InstallOutcome, String
         storage.root(),
         request,
         &mut Progress::stderr(),
-        || crate::remote::available_versions_for(tool),
+        || {
+            if tool == Tool::Pnpm && request.is_latest() {
+                pnpm::latest_version().map(|version| vec![version])
+            } else {
+                crate::remote::available_versions_for(tool)
+            }
+        },
         |version, archive, progress| match tool {
             Tool::Node => download_verified_archive_with_progress(version, archive, progress),
             Tool::Yarn => crate::tools::yarn::download_archive(version, archive, progress),

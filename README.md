@@ -25,6 +25,10 @@ node --version
 Use the same commands with `pnpm@<version>` or `yarn@<version>`.
 Yarn requires Node.js on `PATH`.
 
+To install the latest official release, run `verslot install node`, `verslot install pnpm`
+or `verslot install yarn`. Omitting the version is equivalent to `@latest`.
+Installation leaves your active versions unchanged.
+
 ## Help
 
 Use `verslot --help` for commands, `verslot doctor` for diagnostics,

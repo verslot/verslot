@@ -37,7 +37,8 @@ Exact installation requests bypass the catalog. Requests below the minimum,
 such as `pnpm@10.11` and `pnpm@10.12.0`, fail before any network request.
 Partial requests such as `pnpm@10` and `pnpm@10.12` query the catalog each time.
 
-`ls-remote pnpm@latest` (also `list-remote pnpm@latest`) prints one version:
+`verslot install pnpm` and `verslot install pnpm@latest` use the same source as
+`ls-remote pnpm@latest` (also `list-remote pnpm@latest`), which prints one version:
 the pnpm release marked Latest on official GitHub Releases, queried directly
 without a local cache. It reports an error if the release is unavailable,
 a draft, a prerelease, or older than 10.12.1.

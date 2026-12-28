@@ -27,6 +27,8 @@ fn assert_shim_commands(root: &Path, commands: &[&str]) {
 fn pnpm_install_resolves_requests_and_preserves_other_installations() {
     use sha2::{Digest, Sha256};
     for (request, expected) in [
+        ("pnpm", "12.20.0"),
+        ("pnpm@latest", "12.20.0"),
         ("pnpm@10", "10.26.1"),
         ("pnpm@10.12", "10.12.1"),
         ("pnpm@11.28", "11.28.13"),
@@ -41,7 +43,7 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
         fs::write(other.join("keep"), b"other tool").unwrap();
         let result = install_requested_with_progress(
             &fixture.0,
-            &request.parse().unwrap(),
+            &install_request(request),
             &mut Progress::Silent,
             || {
                 assert_ne!(request, "pnpm@12.2.9", "exact requests bypass the catalog");
@@ -83,7 +85,13 @@ fn pnpm_install_resolves_requests_and_preserves_other_installations() {
 
 #[test]
 fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading() {
-    for failure in ["asset", "checksum", "payload"] {
+    for (input, failure) in [
+        ("pnpm@12", "asset"),
+        ("pnpm@12", "checksum"),
+        ("pnpm@12", "payload"),
+        ("pnpm", "asset"),
+        ("pnpm@latest", "checksum"),
+    ] {
         let fixture = Fixture::new();
         let installed: Target = "pnpm@12.26.0".parse().unwrap();
         install_with_progress(
@@ -103,7 +111,7 @@ fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading
         assert!(
             install_requested_with_progress(
                 &fixture.0,
-                &"pnpm@12".parse().unwrap(),
+                &install_request(input),
                 &mut Progress::Silent,
                 || Ok(vec![installed.version, target.version]),
                 |version, archive, _| {
@@ -129,15 +137,20 @@ fn pnpm_failed_catalog_candidates_preserve_existing_versions_without_downgrading
 }
 
 #[test]
-fn yarn_partial_install_resolves_its_own_tool_and_commits_a_verified_package() {
+fn yarn_install_resolves_its_own_tool_and_commits_a_verified_package() {
     use sha2::{Digest, Sha512};
-    for (input, expected) in [("yarn@1", "1.22.22"), ("yarn@4.9", "4.9.2")] {
+    for (input, expected) in [
+        ("yarn", "4.10.0"),
+        ("yarn@latest", "4.10.0"),
+        ("yarn@1", "1.22.22"),
+        ("yarn@4.9", "4.9.2"),
+    ] {
         let fixture = Fixture::new();
         let target: Target = format!("yarn@{expected}").parse().unwrap();
         let bytes = crate::tools::yarn::tests::archive_fixture(target.version);
         let result = install_requested_with_progress(
             &fixture.0,
-            &input.parse().unwrap(),
+            &install_request(input),
             &mut Progress::Silent,
             || {
                 Ok(["1.22.22", "4.9.2", "4.10.0"]
@@ -195,12 +208,14 @@ fn remote_versions_from(url: &str) -> Result<Vec<Version>, String> {
 }
 
 #[test]
-fn partial_install_resolves_numeric_components_and_installs_the_latest_eligible_release() {
+fn node_install_resolves_the_latest_eligible_release() {
     let files = NodePlatform::current().unwrap().index_file;
     let index = format!(
-        "version\tfiles\tlts\nv18.1.9\t{files}\t-\nv18.10.0\t{files}\tHydrogen\nv18.1.10\t{files}\t-\nv18.9.9\t{files}\t-\nv1.20.0\t{files}\t-\nv118.0.0\t{files}\t-\nv19.1.100\t{files}\t-\nv18.99.0\tsrc\t-\nv18.1.99\tsrc\t-\nv18.100.0-beta\t{files}\t-\nv18.100.0+build\t{files}\t-\nv018.100.0\t{files}\t-\nv18.1.10\t{files}\t-\n"
+        "version\tfiles\tlts\nv18.1.9\t{files}\t-\nv18.10.0\t{files}\tHydrogen\nv18.1.10\t{files}\t-\nv18.9.9\t{files}\t-\nv1.20.0\t{files}\t-\nv120.0.0-beta\t{files}\t-\nv119.0.0\tsrc\t-\nv118.0.0\t{files}\t-\nv19.1.100\t{files}\t-\nv18.99.0\tsrc\t-\nv18.1.99\tsrc\t-\nv18.100.0-beta\t{files}\t-\nv18.100.0+build\t{files}\t-\nv018.100.0\t{files}\t-\nv18.1.10\t{files}\t-\n"
     );
     for (input, version) in [
+        ("node", "118.0.0"),
+        ("node@latest", "118.0.0"),
         ("node@18", "18.10.0"),
         ("node@18.1", "18.1.10"),
         ("node@1", "1.20.0"),
@@ -232,10 +247,129 @@ fn partial_install_resolves_numeric_components_and_installs_the_latest_eligible_
         );
         assert!(!fixture.0.join("current").exists());
         let output = String::from_utf8(output).unwrap();
-        assert!(output.starts_with(&format!("   Preparing {input}\n   Preparing {target}\n")));
+        let request = if input == "node" {
+            "node@latest"
+        } else {
+            input
+        };
+        assert!(output.starts_with(&format!("   Preparing {request}\n   Preparing {target}\n")));
         assert!(output.contains(&format!("   Downloading {target}\n")));
         assert!(output.ends_with(&format!("   Installing {target}\n")));
     }
+}
+
+#[test]
+fn latest_install_ignores_project_and_global_selection() {
+    let fixture = Fixture::new();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "commands::install::tests::latest_install_child",
+            "--nocapture",
+        ])
+        .current_dir(&fixture.0)
+        .env("VERSLOT_TEST_LATEST_ROOT", &fixture.0)
+        .env("HOME", &fixture.0)
+        .env("LOCALAPPDATA", &fixture.0)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success()
+            && String::from_utf8_lossy(&result.stdout).contains("latest workflow completed"),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn latest_install_child() {
+    let Some(source) = std::env::var_os("VERSLOT_TEST_LATEST_ROOT") else {
+        return;
+    };
+    let storage = Storage::from_source(Some(&source)).unwrap();
+    let root = storage.root();
+    let old: Target = "node@22.0.0".parse().unwrap();
+    let latest: Target = "node@24.0.0".parse().unwrap();
+    fs::create_dir_all(root.join("installs/node")).unwrap();
+    complete_staging(&root.join("installs/node/22.0.0"), &old);
+    storage.select(&old).unwrap();
+    let project = Path::new("verslot.toml");
+    let contents = b"[tools]\nnode = \"20.0.0\"\n";
+    for failure in [
+        Ok(vec![]),
+        Err("invalid release metadata".to_owned()),
+        Err("network unavailable".to_owned()),
+    ] {
+        let error = install_requested_with_progress(
+            root,
+            &install_request("node"),
+            &mut Progress::Silent,
+            || failure.clone(),
+            |_, _, _| panic!("lookup failed"),
+            remove_operation,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            failure
+                .err()
+                .unwrap_or_else(|| "no remotely available version matches node@latest".to_owned())
+        );
+        assert!(!project.exists());
+        assert_eq!(
+            storage.read_selected(Tool::Node).unwrap(),
+            Some(old.version)
+        );
+    }
+    for (input, outcome) in [
+        ("node", CommandOutcome::Installed(latest)),
+        ("node@latest", CommandOutcome::AlreadyInstalled(latest)),
+    ] {
+        if input == "node" {
+            fs::File::create_new(project)
+                .unwrap()
+                .write_all(contents)
+                .unwrap();
+        } else {
+            fs::remove_file(project).unwrap();
+            fs::rename(root.join("shims"), root.join("previous-shims")).unwrap();
+        }
+        let result = install_requested_with_progress(
+            root,
+            &install_request(input),
+            &mut Progress::Silent,
+            || Ok(vec![latest.version, old.version]),
+            |version, archive, progress| {
+                assert_eq!(input, "node", "duplicates must not download");
+                crate::download::tests::download_fixture(
+                    version,
+                    &archive_fixture(&latest),
+                    archive,
+                    progress,
+                    false,
+                )
+            },
+            remove_operation,
+        )
+        .unwrap();
+        assert_eq!(result, (outcome, vec![]));
+        assert!(
+            root.join("shims")
+                .join(crate::shim::executable_name("node"))
+                .is_file()
+        );
+        assert_eq!(
+            storage.read_selected(Tool::Node).unwrap(),
+            Some(old.version)
+        );
+        validate_installation(root, &old).unwrap();
+        validate_installation(root, &latest).unwrap();
+        if input == "node" {
+            assert_eq!(fs::read(project).unwrap(), contents);
+        } else {
+            assert!(!project.exists());
+        }
+    }
+    println!("latest workflow completed");
 }
 
 #[test]
