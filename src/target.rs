@@ -70,6 +70,29 @@ pub(crate) struct VersionRequest {
 }
 
 impl VersionRequest {
+    pub(crate) fn parse_install(input: &str) -> Result<Self, String> {
+        let tool = match input.split_once('@') {
+            Some((tool, "latest")) => tool,
+            None if !input.is_empty() => input,
+            _ => return input.parse(),
+        };
+        Ok(Self {
+            target: Target {
+                tool: tool.parse::<Tool>()?,
+                version: Version {
+                    major: 0,
+                    minor: 0,
+                    patch: 0,
+                },
+            },
+            components: 0,
+        })
+    }
+
+    pub(crate) fn is_latest(&self) -> bool {
+        self.components == 0
+    }
+
     pub(crate) fn tool(&self) -> Tool {
         self.target.tool
     }
@@ -88,7 +111,7 @@ impl VersionRequest {
 
     pub(crate) fn matches(&self, target: &Target) -> bool {
         self.target.tool == target.tool
-            && self.target.version.major == target.version.major
+            && (self.is_latest() || self.target.version.major == target.version.major)
             && (self.components < 2 || self.target.version.minor == target.version.minor)
             && (self.components < 3 || self.target.version.patch == target.version.patch)
     }
@@ -105,6 +128,9 @@ impl From<Target> for VersionRequest {
 
 impl fmt::Display for VersionRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_latest() {
+            return write!(f, "{}@latest", self.tool());
+        }
         let version = self.target.version;
         write!(f, "{}@{}", self.target.tool, version.major)?;
         if self.components >= 2 {

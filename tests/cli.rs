@@ -443,12 +443,40 @@ fn missing_command_reports_usage() {
 
 #[test]
 fn target_commands_require_a_target() {
-    for command in ["install", "uninstall", "use"] {
+    for (command, target) in [
+        ("install", "<TOOL[@VERSION]>"),
+        ("uninstall", "<TOOL@VERSION>"),
+        ("use", "<TOOL@VERSION>"),
+    ] {
         verslot_command()
             .arg(command)
             .assert()
             .code(2)
-            .stderr(predicate::str::contains("<TOOL@VERSION>"));
+            .stderr(predicate::str::contains(target));
+    }
+}
+
+#[test]
+fn invalid_latest_installs_fail_before_creating_storage() {
+    let root = std::env::temp_dir().join(format!("verslot-invalid-latest-{}", std::process::id()));
+    for args in [
+        vec!["unknown"],
+        vec!["unknown@latest"],
+        vec!["node@"],
+        vec!["node@lts"],
+        vec!["pnpm@next"],
+        vec!["yarn@latest", "node"],
+        vec!["node", "pnpm"],
+    ] {
+        verslot_command()
+            .arg("install")
+            .args(args)
+            .env("HOME", &root)
+            .env("LOCALAPPDATA", &root)
+            .assert()
+            .code(2)
+            .stdout("");
+        assert!(!root.exists());
     }
 }
 
@@ -538,6 +566,7 @@ fn invalid_targets_report_shared_diagnostics_before_execution() {
         for (target, error) in cases {
             let diagnostic = if command != "uninstall" {
                 match target {
+                    "node" | "node@latest" if command == "install" => continue,
                     "node@22" | "node@22.1" => continue,
                     "node@latest" | "node@lts" => NonAsciiDigits.to_string(),
                     _ if error == ComponentCount => {
@@ -804,7 +833,9 @@ fn each_command_provides_help() {
         "current",
         "doctor",
     ] {
-        let expected_usage = if matches!(command, "install" | "uninstall" | "use") {
+        let expected_usage = if command == "install" {
+            "Usage: verslot install <TOOL[@VERSION]>".to_owned()
+        } else if matches!(command, "uninstall" | "use") {
             format!("Usage: verslot {command} <TOOL@VERSION>")
         } else if command == "unuse" {
             "Usage: verslot unuse <TOOL>".to_owned()

@@ -32,6 +32,8 @@ Verslot CLI or a supported tool command.
 **Version request**:
 A tool name with one to three numeric version components, identifying an exact
 release or a major/minor release series whose supplied components must match.
+For installation, a bare tool name and `@latest` both request the latest official
+remote release.
 
 **Resolved target**:
 A tool and complete major, minor and patch version identifying one release.
