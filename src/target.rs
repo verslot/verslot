@@ -76,9 +76,13 @@ impl VersionRequest {
             None if !input.is_empty() => input,
             _ => return input.parse(),
         };
-        Ok(Self {
+        Ok(Self::latest(tool.parse()?))
+    }
+
+    pub(crate) fn latest(tool: Tool) -> Self {
+        Self {
             target: Target {
-                tool: tool.parse::<Tool>()?,
+                tool,
                 version: Version {
                     major: 0,
                     minor: 0,
@@ -86,7 +90,7 @@ impl VersionRequest {
                 },
             },
             components: 0,
-        })
+        }
     }
 
     pub(crate) fn is_latest(&self) -> bool {

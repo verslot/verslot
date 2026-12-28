@@ -64,8 +64,12 @@ impl Fixture {
     }
 
     fn installation(&self) -> PathBuf {
-        let target = "node@22.0.0".parse::<Target>().unwrap();
-        let directory = self.storage.root().join("installs/node/22.0.0");
+        self.install_node("22.0.0")
+    }
+
+    fn install_node(&self, version: &str) -> PathBuf {
+        let target = format!("node@{version}").parse::<Target>().unwrap();
+        let directory = self.storage.root().join("installs/node").join(version);
         let executable = directory.join(if cfg!(windows) {
             "node.exe"
         } else {
@@ -520,3 +524,5 @@ fn clearing_selection_preserves_contents_of_an_external_link_target() {
     assert!(fixture.storage.read_selected(Tool::Node).unwrap().is_none());
     assert_eq!(fs::read(outside.join("sentinel")).unwrap(), b"preserved");
 }
+
+mod effective;

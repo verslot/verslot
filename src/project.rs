@@ -1,8 +1,9 @@
-//! Read a single project file without searching ancestors or checking installations.
+//! Discover project requests independently of storage and installed versions.
 
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use toml_edit::Document;
 
@@ -12,9 +13,50 @@ use crate::target::{Tool, VersionRequest};
 const MAX_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Declaration {
-    Latest,
-    Numeric(VersionRequest),
+pub(crate) enum Lookup {
+    Nearest,
+    Inspect,
+}
+
+#[derive(Debug)]
+pub(crate) struct Discovery {
+    pub(crate) nearest: BTreeMap<Tool, (PathBuf, Result<VersionRequest, String>)>,
+    pub(crate) chain: Vec<(PathBuf, io::Result<Option<Project>>)>,
+}
+
+impl Discovery {
+    pub(crate) fn find(cwd: &Path, tools: &[Tool], lookup: Lookup) -> Self {
+        let mut nearest = BTreeMap::new();
+        let mut chain = Vec::new();
+        for directory in cwd.ancestors() {
+            if lookup == Lookup::Nearest && tools.iter().all(|tool| nearest.contains_key(tool)) {
+                break;
+            }
+            let path = directory.join("verslot.toml");
+            let file = Project::read(directory);
+            for &tool in tools {
+                if nearest.contains_key(&tool) {
+                    continue;
+                }
+                let request = match &file {
+                    Ok(None) => continue,
+                    Err(error) => Err(error.to_string()),
+                    Ok(Some(project)) => {
+                        let Some(request) = project.declaration(tool).transpose() else {
+                            continue;
+                        };
+                        request
+                    }
+                };
+                // A failed lookup at this level shadows ancestors just like a valid request.
+                nearest.insert(tool, (path.clone(), request));
+            }
+            if lookup == Lookup::Inspect {
+                chain.push((path, file));
+            }
+        }
+        Self { nearest, chain }
+    }
 }
 
 #[derive(Debug)]
@@ -79,7 +121,7 @@ impl Project {
         Ok(Self { document })
     }
 
-    pub(crate) fn declaration(&self, tool: Tool) -> Result<Option<Declaration>, String> {
+    pub(crate) fn declaration(&self, tool: Tool) -> Result<Option<VersionRequest>, String> {
         let Some(item) = self
             .document
             .as_table()
@@ -92,10 +134,10 @@ impl Project {
             .as_str()
             .ok_or_else(|| format!("tools.{tool} must be a string"))?;
         if value == "latest" {
-            return Ok(Some(Declaration::Latest));
+            return Ok(Some(VersionRequest::latest(tool)));
         }
         let request = format!("{tool}@{value}").parse::<VersionRequest>()?;
-        Ok(Some(Declaration::Numeric(request)))
+        Ok(Some(request))
     }
 }
 

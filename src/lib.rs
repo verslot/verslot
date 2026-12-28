@@ -6,7 +6,7 @@ pub mod installation;
 mod inventory;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "project discovery follows in #83")
+    expect(dead_code, reason = "project consumers follow in #85 and #86")
 )]
 mod project;
 mod remote;

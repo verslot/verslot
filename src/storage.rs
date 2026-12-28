@@ -9,6 +9,11 @@ use crate::storage::mutation::{
 };
 use crate::target::{Target, Tool, Version, VersionRequest};
 
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "selection consumers follow in #85 and #86")
+)]
+pub(crate) mod effective;
 mod links;
 pub(crate) mod mutation;
 
