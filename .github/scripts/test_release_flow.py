@@ -19,6 +19,21 @@ REPO = "verslot/verslot"
 
 
 class ReleaseTriggerTests(unittest.TestCase):
+    def test_macos_keeps_required_check_and_runs_only_for_release_prs(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        matrix, macos = ci.split("\n  test:\n", 1)[1].split("\n  test-macos:\n", 1)
+        self.assertIn("- ubuntu-latest\n          - windows-latest", matrix)
+        self.assertNotIn("macos-latest", matrix)
+        self.assertIn("steps: &test-steps", matrix)
+        self.assertIn("check_terminal_progress.py", matrix)
+        self.assertIn("terminal-acceptance-${{ env.TEST_OS }}", matrix)
+        self.assertIn("name: test (macos-latest)", macos)
+        self.assertIn("needs: commitlint\n    if: github.head_ref == 'release/next'\n", macos)
+        self.assertIn("runs-on: macos-latest", macos)
+        self.assertIn("TEST_OS: macos-latest", macos)
+        self.assertIn("steps: *test-steps", macos)
+        self.assertNotIn("continue-on-error", macos)
+
     def test_maintenance_runs_on_main_and_after_publication(self):
         workflows = ROOT / ".github" / "workflows"
         workflow = (workflows / "release-pr.yml").read_text(encoding="utf-8")

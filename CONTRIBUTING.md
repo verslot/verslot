@@ -22,8 +22,8 @@ and update the README when usage changes.
 ## Validation
 
 Run all four checks for code changes and releases. Documentation-only changes
-can skip them locally. CI runs the full PR matrix on Windows, macOS and Linux
-for every PR.
+can skip them locally. CI tests every PR on Windows and Linux. The release
+App's `release/next` PR also runs the full macOS test suite before release.
 
 ```text
 cargo fmt --check

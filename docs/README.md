@@ -32,6 +32,8 @@
 - [Partial version requests](https://github.com/verslot/verslot/issues/27):
   local selection and remote installation by major or minor series.
 - [Contributing](../CONTRIBUTING.md) covers development, validation and pull requests.
+- [macOS release validation](adr/0007-macos-release-validation.md) explains why
+  ordinary PRs skip macOS tests and release PRs require them.
 - [Releasing](releasing.md) covers versioning, publication, recovery and repository settings.
 - [GitHub Issues](https://github.com/verslot/verslot/issues): the only backlog for new work.
 - [CHANGELOG](../CHANGELOG.md): user-visible changes by release.

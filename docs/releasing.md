@@ -109,9 +109,11 @@ abandoned run. A public release always requires a new version for fixes.
 - Allow only squash merges with the PR title. Enable automatic head deletion
   and allow auto-merge for ordinary PRs. Protect main without bypasses. Require
   a PR, zero minimum approvals, resolved conversations, an up-to-date branch,
-  linear history and successful `commitlint`, `fmt`, `release-draft` and all three
-  `test` matrix checks. Linux and macOS run terminal acceptance within `test`.
-  Block force pushes and deletion. The `release-draft` check also requires a
-  successful release preview on `release/next`.
+  linear history and the following required checks: `commitlint`, `fmt`,
+  `release-draft`, `test (ubuntu-latest)`, `test (windows-latest)` and
+  `test (macos-latest)`. Ordinary PRs report the macOS job as skipped.
+  On `release/next`, macOS tests must pass independently of the three-platform
+  preview enforced by `release-draft`. Linux and macOS tests include terminal
+  acceptance. Block force pushes and deletion.
 - On `v*`, restrict creation to the App via a creation-only ruleset. Use a
   separate ruleset with no bypass to restrict updates and deletion.
