@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.13.0 — 2026-12-29
+
+### Breaking Changes
+
+- **cli** [**breaking**] make use and unuse project-scoped by default (#98)
+
+### Features
+
+- **install** accept bare tool names and @latest (#81)
+- **project** safely read and validate verslot.toml (#90)
+- **project** resolve effective tool versions from project and global selections (#91)
+- **project** edit tool declarations atomically (#93)
+- **project** launch managed tools using effective project selections (#94)
+- **cli** show effective tool selections in current and list (#96)
+- **cli** [**breaking**] make use and unuse project-scoped by default (#98)
+- **doctor** diagnose project configuration and effective selections (#99)
+
 ## v0.12.0 — 2026-12-25
 
 ### Breaking Changes
