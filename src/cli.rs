@@ -85,9 +85,9 @@ pub(crate) enum Command {
     },
     #[command(name = "__self-update", hide = true)]
     SelfUpdateComplete { operation: std::path::PathBuf },
-    /// Diagnose configuration and selected tool availability.
+    /// Diagnose project and global selections, shims and PATH.
     Doctor {
-        /// Include storage paths, selections and PATH matches.
+        /// Show the project lookup chain, starting versions and sources, global selections, storage, shims and PATH matches.
         #[arg(long)]
         verbose: bool,
     },

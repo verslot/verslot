@@ -49,7 +49,29 @@ impl Selection {
     }
 }
 
+pub(crate) struct Inspection {
+    pub(crate) global: io::Result<Option<Version>>,
+    pub(crate) project: Option<io::Result<Option<Version>>>,
+}
+
 impl Storage {
+    /// Check shadowed global links and project matches under one read lock.
+    pub(crate) fn inspect_for_doctor(&self, discovery: &Discovery) -> io::Result<[Inspection; 3]> {
+        let state = self.open_selection_read()?;
+        Ok(Tool::ALL.map(|tool| {
+            let global = match &state {
+                None => Ok(None),
+                Some((root, lock)) => self.read_locked_selection(root, lock.as_ref(), tool),
+            };
+            let project = discovery
+                .nearest
+                .get(&tool)
+                .and_then(|(_, request)| request.as_ref().ok())
+                .map(|request| resolve_project(&state, *request, None));
+            Inspection { global, project }
+        }))
+    }
+
     pub(crate) fn select_project(
         &self,
         cwd: &Path,
@@ -131,12 +153,7 @@ impl Storage {
                 Some((path, Ok(request))) => Selection::Project {
                     path,
                     request,
-                    version: match &state {
-                        None => Ok(None),
-                        Some((root, lock)) => {
-                            resolve_local(root, lock.as_ref(), request, inventory)
-                        }
-                    },
+                    version: resolve_project(&state, request, inventory),
                 },
                 None => Selection::Global(match &state {
                     None => Ok(None),
@@ -146,6 +163,17 @@ impl Storage {
             selections.insert(tool, selection);
         }
         selections
+    }
+}
+
+fn resolve_project(
+    state: &Option<(PathBuf, Option<StorageLock>)>,
+    request: VersionRequest,
+    inventory: Option<&[Target]>,
+) -> io::Result<Option<Version>> {
+    match state {
+        None => Ok(None),
+        Some((root, lock)) => resolve_local(root, lock.as_ref(), request, inventory),
     }
 }
 

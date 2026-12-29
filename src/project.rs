@@ -20,7 +20,7 @@ pub(crate) enum Lookup {
     Inspect,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct Discovery {
     pub(crate) nearest: BTreeMap<Tool, (PathBuf, Result<VersionRequest, String>)>,
     pub(crate) chain: Vec<(PathBuf, io::Result<Option<Project>>)>,

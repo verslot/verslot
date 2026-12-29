@@ -4,13 +4,6 @@ pub mod distribution;
 pub mod download;
 pub mod installation;
 mod inventory;
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "full project inspection awaits doctor integration"
-    )
-)]
 mod project;
 mod remote;
 mod shim;

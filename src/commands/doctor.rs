@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::installation::regular_file;
+use crate::project::{Discovery, Lookup};
 use crate::shim;
 use crate::storage::Storage;
 use crate::target::{Target, Tool, Version};
@@ -13,6 +14,7 @@ use crate::terminal::logger::{self, Symbol};
 use crate::terminal::output::format_path_for_display as display_path;
 
 mod paths;
+mod project;
 
 struct Report<'a> {
     output: &'a mut dyn Write,
@@ -32,6 +34,24 @@ impl Report<'_> {
             self.line(message)?;
         }
         Ok(())
+    }
+
+    fn inspection(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
+        if self.verbose
+            && let Some(tty) = &mut self.terminal
+        {
+            tty.details.push(message.to_string());
+            return Ok(());
+        }
+        self.detail(message)
+    }
+
+    fn warning(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
+        if let Some(tty) = &mut self.terminal {
+            tty.finding(Symbol::Warning, &message.to_string(), &[], &[]);
+            return Ok(());
+        }
+        self.finding(format_args!("Warning: {message}"))
     }
 
     fn finding(&mut self, message: fmt::Arguments<'_>) -> io::Result<()> {
@@ -87,6 +107,21 @@ pub(crate) fn write_report(
     };
     let path = std::env::var_os("PATH");
     let path = path.as_deref();
+    let cwd = std::env::current_dir();
+    let discovery = match &cwd {
+        Ok(cwd) => {
+            report.inspection(format_args!("Working directory: {}", display_path(cwd)))?;
+            let discovery = Discovery::find(cwd, &Tool::ALL, Lookup::Inspect);
+            project::report_chain(&mut report, &discovery)?;
+            discovery
+        }
+        Err(error) => {
+            report.error(format_args!(
+                "Cannot determine working directory ({error})."
+            ))?;
+            Discovery::default()
+        }
+    };
     let storage = Storage::from_env();
     let (shims, shim_directory, [node, pnpm, yarn]) = match &storage {
         Ok(storage) => {
@@ -97,7 +132,7 @@ pub(crate) fn write_report(
                 tty.directories = Some((display_path(storage.root()), display_path(&shims)));
             }
             let directory = report_shim_directory(&mut report, &shims, path)?;
-            let selections = report_selections(&mut report, storage)?;
+            let selections = report_selections(&mut report, storage, &discovery, cwd.is_ok())?;
             (Some(shims), directory, selections)
         }
         Err(error) => {
@@ -106,6 +141,12 @@ pub(crate) fn write_report(
                 "Cannot locate storage ({error}). Set the storage environment variable to an absolute directory."
             ))?;
             report_unavailable_selections(&mut report)?;
+            report_effective(
+                &mut report,
+                &discovery,
+                [Selection::Unavailable; 3],
+                cwd.is_ok(),
+            )?;
             (None, ShimDirectory::Unavailable, [None, None, None])
         }
     };
@@ -279,35 +320,44 @@ fn report_shim_directory(
 fn report_selections(
     report: &mut Report<'_>,
     storage: &Storage,
+    discovery: &Discovery,
+    cwd_available: bool,
 ) -> io::Result<[Option<Version>; 3]> {
-    let selections = match storage.inspect_selections() {
+    let selections = match storage.inspect_for_doctor(discovery) {
         Ok(selections) => selections,
         Err(error) => {
             report.error(format_args!(
                 "Cannot check selections ({error}). Inspect storage and retry `verslot doctor`."
             ))?;
             report_unavailable_selections(report)?;
+            report_effective(
+                report,
+                discovery,
+                [Selection::Unavailable; 3],
+                cwd_available,
+            )?;
             return Ok([None, None, None]);
         }
     };
-    report.detail(format_args!("Selections:"))?;
-    let mut versions = [None; 3];
-    for (index, ((tool, state), version)) in Tool::ALL
+    report.detail(format_args!("Global selections:"))?;
+    let mut versions = [Selection::Unavailable; 3];
+    for (index, ((tool, inspection), version)) in Tool::ALL
         .into_iter()
         .zip(selections)
         .zip(&mut versions)
         .enumerate()
     {
+        let state = inspection.global;
+        let global = match &state {
+            Ok(Some(version)) => Selection::Selected(*version),
+            Ok(None) => Selection::Unselected,
+            Err(_) => Selection::Unavailable,
+        };
         if let Some(tty) = &mut report.terminal {
-            tty.selections[index] = match &state {
-                Ok(Some(version)) => Selection::Selected(*version),
-                Ok(None) => Selection::Unselected,
-                Err(_) => Selection::Unavailable,
-            };
+            tty.selections[index] = global;
         }
         match state {
             Ok(Some(selected)) => {
-                *version = Some(selected);
                 report.detail(format_args!("{tool}: selected {tool}@{selected}"))?;
             }
             Ok(None) => report.detail(format_args!("{tool}: unselected"))?,
@@ -322,22 +372,72 @@ fn report_selections(
                 ) =>
             {
                 report.error(format_args!(
-                    "{tool}: invalid selection ({error}). Try `verslot unuse -g {tool}`, then select a complete installation with `verslot use -g {tool}@<version>`."
+                    "{tool}: invalid selection (global: {error}). Try `verslot unuse -g {tool}`, then select a complete installation with `verslot use -g {tool}@<version>`."
                 ))?;
             }
             Err(error) => report.error(format_args!(
                 "{tool}: cannot check selection ({error}). Check read access to storage."
             ))?,
         }
+        if !cwd_available {
+            continue;
+        }
+        let Some((path, request)) = discovery.nearest.get(&tool) else {
+            *version = global;
+            continue;
+        };
+        // File and declaration errors were already reported during discovery.
+        if let (Ok(request), Some(result)) = (request, inspection.project) {
+            let source = display_path(path);
+            match result {
+                Ok(Some(selected)) => *version = Selection::Selected(selected),
+                Ok(None) => report.error(format_args!(
+                    "{source}: no installed version matches {request}."
+                ))?,
+                Err(error) => report.error(format_args!(
+                    "{source}: cannot resolve {request} ({error})."
+                ))?,
+            }
+        }
     }
-    Ok(versions)
+    report_effective(report, discovery, versions, cwd_available)?;
+    Ok(versions.map(|state| match state {
+        Selection::Selected(version) => Some(version),
+        _ => None,
+    }))
+}
+
+fn report_effective(
+    report: &mut Report<'_>,
+    discovery: &Discovery,
+    versions: [Selection; 3],
+    cwd_available: bool,
+) -> io::Result<()> {
+    report.inspection(format_args!("Effective starting versions:"))?;
+    for (tool, version) in Tool::ALL.into_iter().zip(versions) {
+        let source = match discovery.nearest.get(&tool) {
+            Some((path, _)) => display_path(path),
+            None if cwd_available => "global".into(),
+            None => "unknown source".into(),
+        };
+        match version {
+            Selection::Selected(version) => {
+                report.inspection(format_args!("{tool}@{version} ({source})"))?
+            }
+            Selection::Unselected => report.inspection(format_args!("{tool}: unselected"))?,
+            Selection::Unavailable => {
+                report.inspection(format_args!("{tool}: unavailable ({source})"))?
+            }
+        }
+    }
+    Ok(())
 }
 
 fn report_unavailable_selections(report: &mut Report<'_>) -> io::Result<()> {
     if let Some(tty) = &mut report.terminal {
         tty.selections.fill(Selection::Unavailable);
     }
-    report.detail(format_args!("Selections:"))?;
+    report.detail(format_args!("Global selections:"))?;
     for tool in Tool::ALL {
         report.detail(format_args!("{tool}: cannot check selection"))?;
     }
@@ -465,13 +565,13 @@ fn report_yarn_node(
     let location = display_path(&node);
     match paths::matches_shim(&node, shims, "node") {
         Ok(true) if !node_selected => {
-            report.detail(format_args!("Yarn Node.js: {location} (Verslot shim)"))?;
+            report.inspection(format_args!("Yarn Node.js: {location} (Verslot shim)"))?;
             report.error(format_args!(
                 "Yarn found a Node.js shim without a valid selection.\nRun `verslot use node@<version>` or put a system Node.js directory first on PATH."
             ))
         }
-        Ok(true) => report.detail(format_args!("Yarn Node.js: {location} (Verslot shim)")),
-        Ok(false) => report.detail(format_args!("Yarn Node.js: {location} (external Node.js)")),
+        Ok(true) => report.inspection(format_args!("Yarn Node.js: {location} (Verslot shim)")),
+        Ok(false) => report.inspection(format_args!("Yarn Node.js: {location} (external Node.js)")),
         Err(error) => report.error(format_args!(
             "Yarn Node.js: cannot identify {location} ({error}). Check directory access."
         )),
