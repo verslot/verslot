@@ -6,7 +6,8 @@ use std::process::Command;
 
 use crate::installation::{real_directory, regular_file};
 use crate::storage::Storage;
-use crate::target::{Target, Tool};
+use crate::storage::effective::Selection;
+use crate::target::{Target, Tool, Version};
 
 pub(crate) const COMMANDS: [(&str, Option<Tool>); 7] = [
     ("verslot", None),
@@ -52,6 +53,36 @@ pub(crate) fn execute(name: &str) -> io::Result<()> {
     execute_process(&mut command)
 }
 
+fn selected_version(storage: &Storage, tool: Tool) -> io::Result<Option<Version>> {
+    let cwd = std::env::current_dir()?;
+    let mut selections = storage.effective_selections(&cwd, &[tool])?;
+    match selections
+        .remove(&tool)
+        .expect("one selection per requested tool")
+    {
+        Selection::Global(version) => version,
+        Selection::Invalid { path, error } => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{}: {error}", path.display()),
+        )),
+        Selection::Project {
+            path,
+            request,
+            version,
+        } => match version {
+            Ok(Some(version)) => Ok(Some(version)),
+            Ok(None) => Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{}: no installed version matches {request}", path.display()),
+            )),
+            Err(error) => Err(io::Error::new(
+                error.kind(),
+                format!("{}: {request}: {error}", path.display()),
+            )),
+        },
+    }
+}
+
 fn selected_command(name: &str) -> io::Result<Command> {
     let storage = Storage::from_env()?;
     if matches!(name, "yarn" | "yarnpkg") {
@@ -61,8 +92,7 @@ fn selected_command(name: &str) -> io::Result<Command> {
         return selected_pnpm_command(&storage);
     }
 
-    // read_selected validates under a shared lock and drops it before returning.
-    let version = storage.read_selected(Tool::Node)?.ok_or_else(|| {
+    let version = selected_version(&storage, Tool::Node)?.ok_or_else(|| {
         io::Error::other(
             "No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.",
         )
@@ -105,7 +135,7 @@ pub(crate) fn bundled_node_script(installation: &Path, name: &str) -> std::path:
 }
 
 fn selected_pnpm_command(storage: &Storage) -> io::Result<Command> {
-    let version = storage.read_selected(Tool::Pnpm)?.ok_or_else(|| {
+    let version = selected_version(storage, Tool::Pnpm)?.ok_or_else(|| {
         io::Error::other(
             "No pnpm version selected.\nRun `verslot use pnpm@<version>` to select an installed version.",
         )
@@ -122,7 +152,7 @@ fn selected_pnpm_command(storage: &Storage) -> io::Result<Command> {
 }
 
 fn selected_yarn_command(storage: &Storage) -> io::Result<Command> {
-    let version = storage.read_selected(Tool::Yarn)?.ok_or_else(|| {
+    let version = selected_version(storage, Tool::Yarn)?.ok_or_else(|| {
         io::Error::other(
             "No Yarn version selected.\nRun `verslot use yarn@<version>` to select an installed version.",
         )

@@ -6,7 +6,10 @@ pub mod installation;
 mod inventory;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "project consumers follow in #85 and #86")
+    expect(
+        dead_code,
+        reason = "project editing and inspection await CLI integration"
+    )
 )]
 mod project;
 mod remote;

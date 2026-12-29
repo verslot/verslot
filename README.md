@@ -29,6 +29,23 @@ To install the latest official release, run `verslot install node`, `verslot ins
 or `verslot install yarn`. Omitting the version is equivalent to `@latest`.
 Installation leaves your active versions unchanged.
 
+## Project versions
+
+Create `verslot.toml` in your project to override global versions:
+
+```toml
+[tools]
+node = "24"
+pnpm = "12.26.0"
+yarn = "latest"
+```
+
+On each launch, Verslot searches from the working directory upward for the
+nearest declaration of that tool. It uses the newest installed match, or the
+global selection if no declaration exists. Invalid or unavailable requests
+stop the launch. Verslot never downloads tools during launch. `npm` and `npx` use the selected Node.js
+installation. No shell hook is required.
+
 ## Help
 
 Use `verslot --help` for commands, `verslot doctor` for diagnostics,
