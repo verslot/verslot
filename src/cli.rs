@@ -116,7 +116,10 @@ pub(crate) enum Command {
         #[arg(value_name = "TOOL")]
         tool: Tool,
     },
-    /// List installed tool versions.
+    /// List installed versions and show effective requests and their sources in a terminal.
+    ///
+    /// Missing project requests are shown only in a terminal. Redirected output
+    /// contains installed tool@version records only.
     #[command(visible_alias = "ls")]
     List,
     /// List remote tool versions.
@@ -126,8 +129,15 @@ pub(crate) enum Command {
         #[arg(value_name = "QUERY")]
         query: RemoteQuery,
     },
-    /// Show the selected tool version.
-    Current,
+    /// Show effective tool versions from verslot.toml or global selections.
+    ///
+    /// Each tool uses its nearest declaration and the highest matching local
+    /// version. Successful selections are shown even if another tool fails.
+    Current {
+        /// Show only global selections, ignoring all project files.
+        #[arg(short = 'g', long)]
+        global: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]

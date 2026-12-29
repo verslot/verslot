@@ -130,10 +130,6 @@ impl Storage {
             .map(|target| target.version))
     }
 
-    pub(crate) fn read_selections(&self) -> io::Result<Vec<Target>> {
-        self.read_selected_tools(&Tool::ALL)
-    }
-
     /// Retains each tool's result from the same read lock for diagnostics.
     pub(crate) fn inspect_selections(&self) -> io::Result<[io::Result<Option<Version>>; 3]> {
         let Some((root, lock)) = self.open_selection_read()? else {

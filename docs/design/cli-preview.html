@@ -129,7 +129,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Installed node@16.20.2\n"
     },
     "list": {
-      "stdout": "   \u001b[3;35mTool    Version    Status\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2    current\u001b[0m\n   \u001b[36mnode\u001b[0m    18.18.0\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2      current\u001b[0m\n"
+      "stdout": "   \u001b[3;35mTool    Version         Source                Requested\u001b[0m\n   \u001b[36mnode\u001b[0m    \u001b[32m16.20.2     \u001b[0m    /work/verslot.toml    16\n   \u001b[36mnode\u001b[0m    18.18.0\n   \u001b[36mpnpm\u001b[0m    11 (missing)    /work/verslot.toml    11\n   \u001b[36myarn\u001b[0m    \u001b[32m4.9.2       \u001b[0m    global                4.9.2\n"
     },
     "list-empty": {
       "stdout": "\u001b[36m○ \u001b[0m No tools installed yet.\n\n   Run \u001b[36mverslot install \u003ctool>@\u003cversion>\u001b[0m to get started.\n"
@@ -241,7 +241,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Installed node@16.20.2\n"
     },
     "list": {
-      "stdout": "   Tool    Version    Status\n   node    16.20.2    current\n   node    18.18.0\n   yarn    4.9.2      current\n"
+      "stdout": "   Tool    Version         Source                Requested\n   node    16.20.2         /work/verslot.toml    16\n   node    18.18.0\n   pnpm    11 (missing)    /work/verslot.toml    11\n   yarn    4.9.2           global                4.9.2\n"
     },
     "list-empty": {
       "stdout": "○  No tools installed yet.\n\n   Run verslot install \u003ctool>@\u003cversion> to get started.\n"
@@ -370,16 +370,19 @@ const paint=(c,s)=>'<span class="'+c+'">'+esc(s)+'</span>'
 const hint=s=>esc(s).replace(/`([^`]+)`/g,'<span class="cmd">$1</span>')
 const indent=s=>'   '+s.replaceAll('\n','\n   ')
 function inventory(currentOnly=false){
- const rows=[['node','16.20.2',true],['node','18.18.0',false],['yarn','4.9.2',true]]
- const toolWidth=Math.max(4,...rows.map(([tool])=>tool.length))
- const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))+4
- const header=paint('inventory-head','Tool'.padEnd(toolWidth)+'    '+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'Status'))
- const visible=currentOnly?rows.filter(([, ,selected])=>selected):rows
- const lines=visible.map(([tool,version,selected])=>{
-  const value=selected?paint('ok',currentOnly?version:version.padEnd(versionWidth)+'current'):version
-  return paint('cmd',tool.padEnd(toolWidth))+'    '+value
- })
- return indent([header,...lines].join('\n'))
+ const rows=[['node','16.20.2','/work/verslot.toml','16'],['node','18.18.0'],['pnpm','11 (missing)','/work/verslot.toml','11'],['yarn','4.9.2','global','4.9.2']]
+ const versionWidth=Math.max(7,...rows.map(([,version])=>version.length))
+ const sourceWidth=Math.max(6,...rows.map(([, ,source])=>source?.length||0))
+ const header=paint('inventory-head','Tool    '+(currentOnly?'Version':'Version'.padEnd(versionWidth)+'    '+'Source'.padEnd(sourceWidth)+'    Requested'))
+ const lines=[header]
+ for(const [tool,version,source,request] of rows){
+  const selected=source&&!version.endsWith('(missing)')
+  if(currentOnly&&!selected)continue
+  const details=!currentOnly&&source
+  const value=details?version.padEnd(versionWidth):version
+  lines.push(paint('cmd',tool)+'    '+(selected?paint('ok',value):value)+(details?'    '+esc(source.padEnd(sourceWidth))+'    '+request:''))
+ }
+ return indent(lines.join('\n'))
 }
 
 const snapshots=JSON.parse($('rust-output').textContent)
@@ -628,8 +631,8 @@ function draw(){
   'pnpm-minimum':'Requests below 10.12.1 fail before any network access. The error goes to stderr and the command exits with code 1.',
   'install-cleanup-error':'The installation was committed. Cleaning up its temporary directory failed, so the command exited with an error.',
   setup:'Switch between Windows and Unix paths to check how long paths wrap.',
-  list:'The Status column shows "current" for each selected version and stays blank for other versions.',
-  current:'Only selected versions appear here, so the Status column is omitted.',
+  list:'Effective rows show their source and request. Missing requests appear only in the terminal.',
+  current:'Show resolved versions only. Use current -g to ignore project files.',
   progress:'This is a static frame. Check animation speed, cursor movement and refresh behavior in a real terminal.',
   symbols:'These samples illustrate the design. Select a command scenario to see them in context.'
  }[id]||''

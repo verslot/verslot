@@ -76,6 +76,26 @@ fn samples(color: bool) -> Value {
     let node: Target = "node@16.20.2".parse().unwrap();
     let yarn: Target = "yarn@4.9.2".parse().unwrap();
     let selected = [node, yarn];
+    let requests = [
+        Request {
+            tool: node.tool,
+            version: Some(node.version),
+            source: "/work/verslot.toml".into(),
+            requested: "16".into(),
+        },
+        Request {
+            tool: crate::target::Tool::Pnpm,
+            version: None,
+            source: "/work/verslot.toml".into(),
+            requested: "11".into(),
+        },
+        Request {
+            tool: yarn.tool,
+            version: Some(yarn.version),
+            source: "global".into(),
+            requested: "4.9.2".into(),
+        },
+    ];
     let installed = [node, "node@18.18.0".parse().unwrap(), yarn];
 
     let result = |outcome| result_lines(outcome, true, color);
@@ -109,7 +129,7 @@ fn samples(color: bool) -> Value {
         "unuse": {"stdout": result(Unselected(node.tool))},
         "unuse-empty": {"stdout": result(AlreadyUnselected(node.tool))},
         "use-missing": {"stderr": error("use node@16.20.2: not installed: node@16.20.2")},
-        "list": {"stdout": inventory_lines(&installed, Some(&selected), true, color)},
+        "list": {"stdout": inventory_lines(&installed, Some(&requests), true, color)},
         "list-empty": {"stdout": inventory_lines(&[], Some(&[]), true, color)},
         "current": {"stdout": inventory_lines(&selected, None, true, color)},
         "current-empty": {"stdout": inventory_lines(&[], None, true, color)},

@@ -2,7 +2,6 @@ use std::io::{self, IsTerminal};
 
 use crate::cli::{self, Command};
 use crate::commands::{CommandOutcome, doctor, install, self_update, setup, uninstall};
-use crate::target::{Target, Tool};
 use crate::terminal::output;
 use crate::{inventory, remote, shim, storage};
 
@@ -71,30 +70,8 @@ pub fn run() -> Result<(), String> {
             });
             Ok(())
         }
-        Command::List => {
-            let installations = inventory::list_installed()?;
-            let terminal = io::stdout().is_terminal();
-            // Listing remains available when selection state cannot be read.
-            let mut selected = Vec::new();
-            if terminal && let Ok(storage) = storage::Storage::from_env() {
-                for tool in Tool::ALL {
-                    if let Ok(Some(version)) = storage.read_selected(tool) {
-                        selected.push(Target { tool, version });
-                    }
-                }
-            }
-            output::print_inventory(&installations, Some(&selected), terminal);
-            Ok(())
-        }
-        Command::Current => {
-            let storage =
-                storage::Storage::from_env().map_err(|error| format!("current: {error}"))?;
-            let selected = storage
-                .read_selections()
-                .map_err(|error| format!("current: {error}"))?;
-            output::print_inventory(&selected, None, io::stdout().is_terminal());
-            Ok(())
-        }
+        Command::List => inventory::query(inventory::Query::List),
+        Command::Current { global } => inventory::query(inventory::Query::Current { global }),
         Command::ListRemote { query } => {
             remote::list(&query).map_err(|error| format!("list-remote {query}: {error}"))
         }

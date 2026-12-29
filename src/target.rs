@@ -93,6 +93,16 @@ impl VersionRequest {
         }
     }
 
+    pub(crate) fn requested_version(&self) -> String {
+        let version = self.target.version;
+        match self.components {
+            0 => "latest".into(),
+            1 => version.major.to_string(),
+            2 => format!("{}.{}", version.major, version.minor),
+            _ => version.to_string(),
+        }
+    }
+
     pub(crate) fn is_latest(&self) -> bool {
         self.components == 0
     }
@@ -132,18 +142,7 @@ impl From<Target> for VersionRequest {
 
 impl fmt::Display for VersionRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.is_latest() {
-            return write!(f, "{}@latest", self.tool());
-        }
-        let version = self.target.version;
-        write!(f, "{}@{}", self.target.tool, version.major)?;
-        if self.components >= 2 {
-            write!(f, ".{}", version.minor)?;
-        }
-        if self.components == 3 {
-            write!(f, ".{}", version.patch)?;
-        }
-        Ok(())
+        write!(f, "{}@{}", self.tool(), self.requested_version())
     }
 }
 
