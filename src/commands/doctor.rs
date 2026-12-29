@@ -322,7 +322,7 @@ fn report_selections(
                 ) =>
             {
                 report.error(format_args!(
-                    "{tool}: invalid selection ({error}). Try `verslot unuse {tool}`, then select a complete installation with `verslot use {tool}@<version>`."
+                    "{tool}: invalid selection ({error}). Try `verslot unuse -g {tool}`, then select a complete installation with `verslot use -g {tool}@<version>`."
                 ))?;
             }
             Err(error) => report.error(format_args!(

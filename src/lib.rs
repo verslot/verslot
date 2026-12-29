@@ -8,7 +8,7 @@ mod inventory;
     not(test),
     expect(
         dead_code,
-        reason = "project editing and inspection await CLI integration"
+        reason = "full project inspection awaits doctor integration"
     )
 )]
 mod project;

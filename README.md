@@ -27,7 +27,9 @@ Yarn requires Node.js on `PATH`.
 
 ## Project versions
 
-Create `verslot.toml` in your project to override global versions:
+`verslot use` edits the nearest `verslot.toml` or creates one in the current
+directory. Run `verslot use --pin node@24` to save an exact installed version.
+Use `verslot unuse node` to remove the nearest file’s Node.js entry.
 
 ```toml
 [tools]
@@ -36,7 +38,8 @@ pnpm = "12.26.0"
 yarn = "latest"
 ```
 
-Run `verslot current` to see the effective versions.
+Run `verslot current` to see effective versions. Add `-g` to `use`, `unuse` or
+`current` for global selections. See [Project versions](docs/project-versions.md).
 
 ## Help
 

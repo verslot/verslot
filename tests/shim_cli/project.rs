@@ -146,3 +146,36 @@ fn unusable_project_requests_never_fall_back_or_install() {
     );
     fixture.finish();
 }
+
+#[test]
+fn project_package_manager_selections_are_independent() {
+    let fixture = Fixture::new();
+    fixture.seed_yarn("4.9.2");
+    fixture.seed_pnpm("12.26.0");
+    fs::write(fixture.directory.join("verslot.toml"), "").unwrap();
+    fixture
+        .manager()
+        .args(["use", "pnpm@12"])
+        .assert()
+        .success();
+    fixture
+        .manager()
+        .args(["use", "--pin", "yarn"])
+        .assert()
+        .success();
+    assert_eq!(
+        fs::read_to_string(fixture.directory.join("verslot.toml")).unwrap(),
+        "[tools]\npnpm = \"12\"\nyarn = \"4.9.2\"\n"
+    );
+    for tool in ["yarn", "pnpm"] {
+        fixture
+            .manager()
+            .args(["unuse", tool])
+            .assert()
+            .success()
+            .stdout(predicates::str::contains(format!(
+                "No version selected for {tool}"
+            )));
+    }
+    fixture.finish();
+}

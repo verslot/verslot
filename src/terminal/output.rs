@@ -3,7 +3,9 @@ use std::path::Path;
 
 use crate::commands::{CleanupWarning, CommandOutcome};
 use crate::inventory::Request;
-use crate::target::Target;
+use crate::project::edit::EditResult;
+use crate::storage::effective::Selection;
+use crate::target::{Target, Tool};
 use crate::terminal::logger::{self, Style, Symbol};
 
 #[cfg(test)]
@@ -24,6 +26,61 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
         }
     }
     display
+}
+
+pub(crate) fn print_project_edit(
+    tool: Tool,
+    edit: EditResult,
+    value: Option<&str>,
+    inherited: Option<Selection>,
+) {
+    print!(
+        "{}",
+        project_edit_lines(tool, edit, value, logger::stdout_color_enabled())
+    );
+    if let Some(selection) = inherited {
+        match selection.resolved() {
+            Ok(Some((version, path))) => {
+                let source = path
+                    .as_deref()
+                    .map(format_path_for_display)
+                    .unwrap_or_else(|| "global".into());
+                logger::print_stdout(
+                    Symbol::Info,
+                    &format!("Now using {tool}@{version} ({source})\n"),
+                );
+            }
+            Ok(None) => {
+                logger::print_stdout(Symbol::Info, &format!("No version selected for {tool}\n"))
+            }
+            Err(error) => eprint!(
+                "{}",
+                logger::format_lines(
+                    Symbol::Warning,
+                    &format!("warning: cannot resolve {tool}: {error}\n"),
+                    logger::stderr_color_enabled()
+                )
+            ),
+        }
+    }
+}
+
+fn project_edit_lines(tool: Tool, edit: EditResult, value: Option<&str>, color: bool) -> String {
+    let symbol = if edit.changed {
+        Symbol::Success
+    } else {
+        Symbol::Info
+    };
+    let message = match edit.path.as_deref().map(format_path_for_display) {
+        None => "No verslot.toml found".to_owned(),
+        Some(path) => match (value, edit.changed) {
+            (Some(value), true) => format!("Set {tool}@{value} in {path}"),
+            (Some(value), false) => format!("{tool}@{value} is already set in {path}"),
+            (None, true) => format!("Removed {tool} from {path}"),
+            (None, false) => format!("No {tool} declaration in {path}"),
+        },
+    };
+    logger::message_lines(symbol, &message, &[], &[], color)
 }
 
 pub(crate) fn print_result(outcome: CommandOutcome) {
@@ -343,13 +400,23 @@ fn diagnose(error: &str, terminal: bool) -> Diagnostic<'_> {
             format!("Run `verslot install {target}` first."),
         );
     }
+    if let Some(target) = operation.strip_prefix("use ")
+        && reason == format!("no installed version matches {target}")
+    {
+        return Diagnostic::Recovery(
+            reason.to_owned(),
+            format!("Run `verslot install {target}` first."),
+        );
+    }
     if let Some(target) = operation.strip_prefix("uninstall ")
         && reason == format!("cannot uninstall current version: {target}")
     {
         let tool = target.split_once('@').map_or(target, |(tool, _)| tool);
         return Diagnostic::Recovery(
             format!("{target} is currently selected"),
-            format!("Select another version or run `verslot unuse {tool}` before uninstalling."),
+            format!(
+                "Select another global version or run `verslot unuse -g {tool}` before uninstalling."
+            ),
         );
     }
     // Keep committed-operation and cleanup diagnostics intact: they describe actual state.
@@ -705,7 +772,7 @@ mod tests {
         );
         assert_eq!(
             format_error("uninstall node@22.0.0: cannot uninstall current version: node@22.0.0"),
-            "node@22.0.0 is currently selected\nSelect another version or run `verslot unuse node` before uninstalling."
+            "node@22.0.0 is currently selected\nSelect another global version or run `verslot unuse -g node` before uninstalling."
         );
         assert_eq!(
             format_error("install node@22.0.0: open C:\\data: permission denied"),

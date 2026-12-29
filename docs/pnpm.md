@@ -12,6 +12,8 @@ verslot unuse pnpm
 verslot uninstall pnpm@12.26.0
 ```
 
+`use` and `unuse` edit the nearest [project file](project-versions.md).
+Add `-g` to manage the global selection instead.
 Replace the uninstall example with the complete version you installed.
 Installation resolves partial versions to the newest official catalog match;
 selection resolves them to the newest installed match. Globally selected versions cannot

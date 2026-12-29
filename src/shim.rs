@@ -6,7 +6,6 @@ use std::process::Command;
 
 use crate::installation::{real_directory, regular_file};
 use crate::storage::Storage;
-use crate::storage::effective::Selection;
 use crate::target::{Target, Tool, Version};
 
 pub(crate) const COMMANDS: [(&str, Option<Tool>); 7] = [
@@ -56,31 +55,11 @@ pub(crate) fn execute(name: &str) -> io::Result<()> {
 fn selected_version(storage: &Storage, tool: Tool) -> io::Result<Option<Version>> {
     let cwd = std::env::current_dir()?;
     let mut selections = storage.effective_selections(&cwd, &[tool])?;
-    match selections
+    selections
         .remove(&tool)
         .expect("one selection per requested tool")
-    {
-        Selection::Global(version) => version,
-        Selection::Invalid { path, error } => Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{}: {error}", path.display()),
-        )),
-        Selection::Project {
-            path,
-            request,
-            version,
-        } => match version {
-            Ok(Some(version)) => Ok(Some(version)),
-            Ok(None) => Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("{}: no installed version matches {request}", path.display()),
-            )),
-            Err(error) => Err(io::Error::new(
-                error.kind(),
-                format!("{}: {request}: {error}", path.display()),
-            )),
-        },
-    }
+        .resolved()
+        .map(|selected| selected.map(|(version, _)| version))
 }
 
 fn selected_command(name: &str) -> io::Result<Command> {

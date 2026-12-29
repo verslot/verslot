@@ -130,7 +130,7 @@ impl Fixture {
 
     fn select(&self, version: &str) {
         self.manager()
-            .args(["use", &format!("node@{version}")])
+            .args(["use", "-g", &format!("node@{version}")])
             .assert()
             .success();
     }
@@ -344,7 +344,7 @@ fn yarn_and_yarnpkg_use_managed_node_on_path_and_inherit_yarn_settings() {
     for version in ["1.22.22", "4.9.2"] {
         fixture
             .manager()
-            .args(["use", &format!("yarn@{version}")])
+            .args(["use", "-g", &format!("yarn@{version}")])
             .assert()
             .success();
         for name in ["yarn", "yarnpkg"] {
@@ -390,7 +390,11 @@ fn yarn_uses_system_node_on_path_without_a_managed_node_selection() {
     let fixture = Fixture::new();
     fixture.seed_yarn("4.9.2");
     fixture.setup();
-    fixture.manager().args(["use", "yarn@4"]).assert().success();
+    fixture
+        .manager()
+        .args(["use", "-g", "yarn@4"])
+        .assert()
+        .success();
     fixture
         .manager()
         .arg("current")
@@ -425,7 +429,7 @@ fn yarn_versions_list_select_and_uninstall_independently_of_same_numbered_node()
     fixture.seed_yarn("4.10.0");
     fixture
         .manager()
-        .args(["use", "yarn@4.9"])
+        .args(["use", "-g", "yarn@4.9"])
         .assert()
         .success();
     fixture
@@ -439,7 +443,11 @@ fn yarn_versions_list_select_and_uninstall_independently_of_same_numbered_node()
         .args(["uninstall", "yarn@4.9.2"])
         .assert()
         .code(1);
-    fixture.manager().args(["use", "yarn@4"]).assert().success();
+    fixture
+        .manager()
+        .args(["use", "-g", "yarn@4"])
+        .assert()
+        .success();
     fixture
         .manager()
         .args(["uninstall", "yarn@4.9.2"])
@@ -474,6 +482,7 @@ fn partial_selection_does_not_read_another_tools_damaged_inventory_directory() {
             .manager()
             .args([
                 "use",
+                "-g",
                 &format!("{tool}@{}", version.split('.').next().unwrap()),
             ])
             .assert()
@@ -497,7 +506,7 @@ fn damaged_yarn_does_not_disable_node_or_fall_back_to_another_yarn() {
     fixture.setup();
     fixture
         .manager()
-        .args(["use", "yarn@4.9.2"])
+        .args(["use", "-g", "yarn@4.9.2"])
         .assert()
         .success();
     fs::remove_file(yarn.join("bin/yarn.js")).unwrap();
@@ -852,17 +861,23 @@ fn unuse_allows_uninstalling_the_only_selected_version_and_keeps_shims() {
         }
         fixture.setup();
         let target = format!("{tool}@{version}");
-        fixture.manager().args(["use", &target]).assert().success();
+        fixture
+            .manager()
+            .args(["use", "-g", &target])
+            .assert()
+            .success();
         fixture
             .manager()
             .args(["uninstall", &target])
             .assert()
             .code(1)
             .stdout("")
-            .stderr(predicates::str::contains(format!("verslot unuse {tool}")));
+            .stderr(predicates::str::contains(format!(
+                "verslot unuse -g {tool}"
+            )));
         fixture
             .manager()
-            .args(["unuse", tool])
+            .args(["unuse", "-g", tool])
             .assert()
             .success()
             .stdout(format!("✔  Unselected {tool}\n"))
@@ -881,7 +896,7 @@ fn unuse_allows_uninstalling_the_only_selected_version_and_keeps_shims() {
             .stdout(format!("   {target}\n"));
         fixture
             .manager()
-            .args(["unuse", tool])
+            .args(["unuse", "-g", tool])
             .assert()
             .success()
             .stdout(format!("   Already unselected {tool}\n"))
@@ -921,12 +936,20 @@ fn unuse_keeps_tool_selections_independent_and_allows_reselection() {
     let node = fixture.seed("22.0.0");
     let yarn = fixture.seed_yarn("4.9.2");
     fixture.select("22.0.0");
-    fixture.manager().args(["use", "yarn@4"]).assert().success();
+    fixture
+        .manager()
+        .args(["use", "-g", "yarn@4"])
+        .assert()
+        .success();
     for (tool, remaining, target) in [
         ("node", "yarn@4.9.2", "node@22.0.0"),
         ("yarn", "node@22.0.0", "yarn@4.9.2"),
     ] {
-        fixture.manager().args(["unuse", tool]).assert().success();
+        fixture
+            .manager()
+            .args(["unuse", "-g", tool])
+            .assert()
+            .success();
         fixture
             .manager()
             .arg("current")
@@ -935,7 +958,11 @@ fn unuse_keeps_tool_selections_independent_and_allows_reselection() {
             .stdout(format!("   {remaining}\n"));
         assert!(node.join(".verslot-install").is_file());
         assert!(yarn.join(".verslot-install").is_file());
-        fixture.manager().args(["use", target]).assert().success();
+        fixture
+            .manager()
+            .args(["use", "-g", target])
+            .assert()
+            .success();
         fixture
             .manager()
             .arg("current")
@@ -959,7 +986,7 @@ fn unuse_clears_damaged_and_dangling_selections_without_touching_installations()
             fs::write(installation.join("sentinel"), b"preserved").unwrap();
             fixture
                 .manager()
-                .args(["use", &format!("{tool}@{version}")])
+                .args(["use", "-g", &format!("{tool}@{version}")])
                 .assert()
                 .success();
             let retained = if damage == "missing" {
@@ -984,7 +1011,7 @@ fn unuse_clears_damaged_and_dangling_selections_without_touching_installations()
 
             fixture
                 .manager()
-                .args(["unuse", tool])
+                .args(["unuse", "-g", tool])
                 .assert()
                 .success()
                 .stdout(format!("✔  Unselected {tool}\n"))

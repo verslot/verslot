@@ -88,7 +88,7 @@ impl Fixture {
 
     fn select(&self, version: &str) {
         self.command()
-            .args(["use", &format!("node@{version}")])
+            .args(["use", "-g", &format!("node@{version}")])
             .assert()
             .success()
             .stdout(format!("✔  Selected node@{version}\n"))
@@ -217,7 +217,7 @@ fn unuse_succeeds_without_creating_missing_storage_or_current_directories() {
     for tool in ["node", "yarn"] {
         fixture
             .command()
-            .args(["unuse", tool])
+            .args(["unuse", "-g", tool])
             .assert()
             .success()
             .stdout(format!("   Already unselected {tool}\n"))
@@ -227,7 +227,7 @@ fn unuse_succeeds_without_creating_missing_storage_or_current_directories() {
     fixture.seed("22.0.0");
     fixture
         .command()
-        .args(["unuse", "node"])
+        .args(["unuse", "-g", "node"])
         .assert()
         .success()
         .stdout("   Already unselected node\n")
@@ -244,7 +244,7 @@ fn missing_selection_is_read_only_and_use_does_not_install() {
     for request in ["node@18", "node@18.1"] {
         fixture
             .command()
-            .args(["use", request])
+            .args(["use", "-g", request])
             .assert()
             .code(1)
             .stdout("")
@@ -255,7 +255,7 @@ fn missing_selection_is_read_only_and_use_does_not_install() {
     }
     fixture
         .command()
-        .args(["use", "node@22.0.0"])
+        .args(["use", "-g", "node@22.0.0"])
         .assert()
         .code(1)
         .stdout("")
@@ -283,7 +283,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
     }
     fixture
         .command()
-        .args(["use", "node@18"])
+        .args(["use", "-g", "node@18"])
         .assert()
         .success()
         .stdout("✔  Selected node@18.10.0\n")
@@ -291,7 +291,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
     fixture.assert_current("   node@18.10.0\n");
     fixture
         .command()
-        .args(["use", "node@1"])
+        .args(["use", "-g", "node@1"])
         .assert()
         .success()
         .stdout("✔  Selected node@1.20.0\n")
@@ -300,7 +300,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
     fixture.seed("18.11.0");
     fixture
         .command()
-        .args(["use", "node@18"])
+        .args(["use", "-g", "node@18"])
         .assert()
         .success()
         .stdout("✔  Selected node@18.11.0\n")
@@ -317,7 +317,7 @@ fn partial_use_matches_minor_components_and_exact_versions() {
     }
     fixture
         .command()
-        .args(["use", "node@18.1"])
+        .args(["use", "-g", "node@18.1"])
         .assert()
         .success()
         .stdout("✔  Selected node@18.1.10\n")
@@ -336,7 +336,7 @@ fn unmatched_partial_use_preserves_selection_without_installing() {
     for request in ["node@1", "node@18.1", "node@19"] {
         fixture
             .command()
-            .args(["use", request])
+            .args(["use", "-g", request])
             .assert()
             .code(1)
             .stdout("")
@@ -367,7 +367,7 @@ fn partial_use_reports_corrupt_matching_installations_without_falling_back() {
     for request in ["node@18", "node@18.1"] {
         fixture
             .command()
-            .args(["use", request])
+            .args(["use", "-g", request])
             .assert()
             .code(1)
             .stdout("")
@@ -393,7 +393,7 @@ fn partial_use_ignores_corrupt_installations_outside_the_requested_series() {
     .unwrap();
     fixture
         .command()
-        .args(["use", "node@18.1"])
+        .args(["use", "-g", "node@18.1"])
         .assert()
         .success()
         .stdout("✔  Selected node@18.1.10\n")
@@ -418,7 +418,7 @@ fn partial_use_rejects_linked_installations_and_preserves_their_targets() {
     junction::create(&outside, &linked).unwrap();
     fixture
         .command()
-        .args(["use", "node@18"])
+        .args(["use", "-g", "node@18"])
         .assert()
         .code(1)
         .stdout("")
@@ -509,7 +509,7 @@ fn selecting_same_version_does_not_replace_current_link() {
     for request in ["node@22.0.0", "node@22", "node@22.0"] {
         fixture
             .command()
-            .args(["use", request])
+            .args(["use", "-g", request])
             .assert()
             .success()
             .stdout("   Already selected node@22.0.0\n")
@@ -541,7 +541,7 @@ fn missing_or_incomplete_target_preserves_selection_and_invalid_current_takes_pr
     fixture.select("22.0.0");
     fixture
         .command()
-        .args(["use", "node@24.0.0"])
+        .args(["use", "-g", "node@24.0.0"])
         .assert()
         .code(1)
         .stdout("")
@@ -553,7 +553,7 @@ fn missing_or_incomplete_target_preserves_selection_and_invalid_current_takes_pr
     fs::write(&receipt, b"invalid receipt").unwrap();
     fixture
         .command()
-        .args(["use", "node@24.0.0"])
+        .args(["use", "-g", "node@24.0.0"])
         .assert()
         .code(1)
         .stdout("")
@@ -569,9 +569,9 @@ fn missing_or_incomplete_target_preserves_selection_and_invalid_current_takes_pr
     .unwrap();
     for arguments in [
         vec!["current"],
-        vec!["use", "node@26.0.0"],
-        vec!["use", "node@26"],
-        vec!["use", "node@26.1"],
+        vec!["use", "-g", "node@26.0.0"],
+        vec!["use", "-g", "node@26"],
+        vec!["use", "-g", "node@26.1"],
     ] {
         fixture
             .command()
@@ -603,12 +603,15 @@ fn selection_commands_respect_the_writer_lock() {
     let inherited_lock = lock.try_clone().unwrap();
     for arguments in [
         vec!["current"],
-        vec!["use", "node@24.0.0"],
         vec!["use", "node@24"],
-        vec!["use", "node@24.0"],
-        vec!["use", "node@18"],
+        vec!["use", "--pin", "node@18"],
         vec!["unuse", "node"],
-        vec!["unuse", "yarn"],
+        vec!["use", "-g", "node@24.0.0"],
+        vec!["use", "-g", "node@24"],
+        vec!["use", "-g", "node@24.0"],
+        vec!["use", "-g", "node@18"],
+        vec!["unuse", "-g", "node"],
+        vec!["unuse", "-g", "yarn"],
     ] {
         fixture
             .command()
@@ -645,13 +648,13 @@ fn unfinished_switch_blocks_queries_and_writers_but_keeps_list_available() {
         let diagnostic_path = fs::canonicalize(&residue).unwrap();
         for arguments in [
             vec!["current"],
-            vec!["use", "node@22.0.0"],
-            vec!["use", "node@22"],
-            vec!["use", "node@22.0"],
+            vec!["use", "-g", "node@22.0.0"],
+            vec!["use", "-g", "node@22"],
+            vec!["use", "-g", "node@22.0"],
             vec!["install", "node@22.0.0"],
             vec!["uninstall", "node@22.0.0"],
-            vec!["unuse", "node"],
-            vec!["unuse", "yarn"],
+            vec!["unuse", "-g", "node"],
+            vec!["unuse", "-g", "yarn"],
         ] {
             fixture
                 .command()
@@ -778,5 +781,277 @@ fn fixed_entry_and_controlled_path_execute_selected_payload_after_switch() {
         .success()
         .stdout("   node@24.0.0\n")
         .stderr("");
+    fixture.finish();
+}
+
+#[test]
+fn project_use_writes_local_requests_and_pins_without_changing_global() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    // Never let the no-file case edit an existing configuration outside the fixture.
+    for ancestor in fixture.directory.ancestors().skip(1) {
+        assert_eq!(
+            fs::symlink_metadata(ancestor.join("verslot.toml"))
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
+    fixture.seed("24.1.9");
+    fixture.seed("24.1.10");
+    fixture.select("22.0.0");
+    let file = fixture.directory.join("verslot.toml");
+    fixture
+        .command()
+        .args(["unuse", "node"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No verslot.toml found"));
+    assert!(!file.exists());
+    for (args, value) in [
+        (vec!["use", "node"], "latest"),
+        (vec!["use", "node@24.1"], "24.1"),
+        (vec!["use", "--pin", "node@24"], "24.1.10"),
+        (vec!["use", "node@latest"], "latest"),
+        (vec!["use", "node", "--pin"], "24.1.10"),
+    ] {
+        fixture.command().args(&args).assert().success().stderr("");
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            format!("[tools]\nnode = \"{value}\"\n")
+        );
+        fixture
+            .command()
+            .args(&args)
+            .assert()
+            .success()
+            .stdout(predicate::str::contains("already set"));
+    }
+    fixture
+        .command()
+        .args(["unuse", "node"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("node@22.0.0 (global)"));
+    assert_eq!(fs::read_to_string(file).unwrap(), "[tools]\n");
+    fixture.finish();
+}
+
+#[test]
+fn nearest_edit_stops_before_inherited_declarations_and_warns_after_removal() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.seed("24.0.0");
+    let parent = fixture.directory.join("verslot.toml");
+    let cwd = fixture.directory.join("app/src");
+    fs::create_dir_all(&cwd).unwrap();
+    let file = fixture.directory.join("app/verslot.toml");
+    fs::write(&parent, "tools.node='22'").unwrap();
+    fs::write(&file, "[tools]\nyarn=false # keep\n").unwrap();
+    let run = |args: [&str; 2]| fixture.command().current_dir(&cwd).args(args).assert();
+    run(["unuse", "node"])
+        .success()
+        .stdout(predicate::str::contains("No node declaration"));
+    run(["use", "node@24"])
+        .success()
+        .stdout(predicate::str::contains(
+            PathBuf::from("app")
+                .join("verslot.toml")
+                .display()
+                .to_string(),
+        ));
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "[tools]\nyarn=false # keep\nnode = \"24\"\n"
+    );
+    run(["unuse", "node"])
+        .success()
+        .stdout(predicate::str::contains("node@22.0.0 ("))
+        .stdout(predicate::str::contains("verslot.toml)"))
+        .stderr("");
+    assert_eq!(fs::read_to_string(&parent).unwrap(), "tools.node='22'");
+    for broken in ["tools.node='20'", "tools.node=false", "["] {
+        fs::write(&parent, broken).unwrap();
+        fs::write(&file, "[tools]\nnode=false\n").unwrap();
+        run(["unuse", "node"])
+            .success()
+            .stderr(predicate::str::contains("warning:"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), "[tools]\n");
+    }
+    assert!(!cwd.join("verslot.toml").exists());
+    fixture.finish();
+}
+
+#[test]
+fn project_validation_and_syntax_errors_preserve_state() {
+    let fixture = Fixture::new();
+    let file = fixture.directory.join("verslot.toml");
+    let original = "tools.node='22'";
+    fs::write(&file, original).unwrap();
+    for args in [
+        vec!["use", "-g", "--pin", "node"],
+        vec!["use", "--pin", "--global", "node"],
+        vec!["use", "--local", "node"],
+        vec!["use", "--path", ".", "node"],
+        vec!["unuse", "--local", "node"],
+        vec!["unuse", "--path", ".", "node"],
+        vec!["unuse", "--pin", "node"],
+        vec!["unuse", "-g", "node@22"],
+        vec!["use", "-g"],
+        vec!["unuse", "--global"],
+        vec!["use", "node", "pnpm"],
+        vec!["use", "node@stable"],
+        vec!["uninstall", "node@latest"],
+    ] {
+        fixture.command().args(args).assert().code(2);
+    }
+    assert!(!fixture.root.exists());
+    fixture.seed("22.0.0");
+    fixture.seed("24.0.0");
+    fs::write(
+        fixture.root.join("installs/node/24.0.0/.verslot-install"),
+        "broken",
+    )
+    .unwrap();
+    for target in ["node@23", "node@23.0.0"] {
+        fixture
+            .command()
+            .args(["use", target])
+            .assert()
+            .code(1)
+            .stderr(predicate::str::contains(format!(
+                "verslot install {target}"
+            )));
+    }
+    fixture
+        .command()
+        .args(["use", "node"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("inspect node@24.0.0"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    fs::write(&file, "[").unwrap();
+    for args in [["use", "node@22"], ["unuse", "node"]] {
+        fixture.command().args(args).assert().code(1);
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), "[");
+    fixture.finish();
+}
+
+#[test]
+fn global_operations_and_uninstall_ignore_broken_projects() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    let file = fixture.directory.join("verslot.toml");
+    fs::write(&file, "[").unwrap();
+    fixture
+        .command()
+        .args(["use", "--global", "node"])
+        .assert()
+        .success();
+    fixture.seed("24.0.0");
+    fixture
+        .command()
+        .args(["current", "-g"])
+        .assert()
+        .success()
+        .stdout("   node@22.0.0\n");
+    fixture
+        .command()
+        .args(["uninstall", "node@22.0.0"])
+        .assert()
+        .code(1)
+        .stderr(predicate::str::contains("verslot unuse -g node"));
+    fixture
+        .command()
+        .args(["use", "-g", "node@latest"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["uninstall", "node@22.0.0"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["unuse", "--global", "node"])
+        .assert()
+        .success();
+    assert_eq!(fs::read_to_string(file).unwrap(), "[");
+    fixture.finish();
+}
+
+#[test]
+fn uninstall_keeps_project_requests_and_only_protects_global_versions() {
+    for request in ["24.1.0", "24", "latest"] {
+        let fixture = Fixture::new();
+        fixture.seed("24.0.0");
+        fixture.seed("24.1.0");
+        fs::write(fixture.directory.join("verslot.toml"), "").unwrap();
+        fixture.select("24.0.0");
+        fixture
+            .command()
+            .args(["use", &format!("node@{request}")])
+            .assert()
+            .success();
+        fixture
+            .command()
+            .args(["uninstall", "node@24.0.0"])
+            .assert()
+            .code(1);
+        fixture
+            .command()
+            .args(["uninstall", "node@24.1.0"])
+            .assert()
+            .success();
+        assert_eq!(
+            fs::read_to_string(fixture.directory.join("verslot.toml")).unwrap(),
+            format!("[tools]\nnode = \"{request}\"\n")
+        );
+        if request == "24.1.0" {
+            fixture
+                .command()
+                .arg("current")
+                .assert()
+                .code(1)
+                .stdout("")
+                .stderr(predicate::str::contains("no matching installation"));
+        } else {
+            fixture.assert_current("   node@24.0.0\n");
+        }
+        fixture.finish();
+    }
+}
+
+#[test]
+fn removal_warns_about_broken_global_without_reverting_the_edit() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.seed("24.0.0");
+    fixture.select("22.0.0");
+    fs::write(
+        fixture.root.join("installs/node/22.0.0/.verslot-install"),
+        "bad",
+    )
+    .unwrap();
+    let file = fixture.directory.join("verslot.toml");
+    fs::write(&file, "[tools]\nnode=false\n").unwrap();
+    fixture
+        .command()
+        .args(["use", "node@24"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["unuse", "node"])
+        .assert()
+        .success()
+        .stderr(predicate::str::contains("warning: cannot resolve node"));
+    assert_eq!(fs::read_to_string(file).unwrap(), "[tools]\n");
+    fixture
+        .command()
+        .args(["unuse", "-g", "node"])
+        .assert()
+        .success();
     fixture.finish();
 }

@@ -3,6 +3,7 @@
 ## Current development
 
 - [README](../README.md): installation, commands, supported platforms and limitations.
+- [Project versions](project-versions.md) covers local requests, pinning and global defaults.
 - [AGENTS.md](../AGENTS.md): rules for AI coding agents.
 - [Glossary](../GLOSSARY.md): managed-tool, selection, release and remote discovery terms.
 - [Remote version prefix matching](adr/0001-remote-version-prefix-matching.md):

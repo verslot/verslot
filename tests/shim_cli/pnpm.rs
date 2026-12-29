@@ -13,7 +13,7 @@ use super::{Fixture, executable_name, wait_for_file, write_node_fixture};
 fn select_pnpm(fixture: &Fixture, version: &str) {
     fixture
         .manager()
-        .args(["use", &format!("pnpm@{version}")])
+        .args(["use", "-g", &format!("pnpm@{version}")])
         .assert()
         .success();
 }
@@ -73,7 +73,7 @@ fn pnpm_versions_select_list_clear_and_uninstall_independently() {
     fixture.seed_yarn("12.26.0");
     fixture
         .manager()
-        .args(["use", "yarn@12.26.0"])
+        .args(["use", "-g", "yarn@12.26.0"])
         .assert()
         .success();
     for version in ["12.2.9", "12.26.0", "12.27.0"] {
@@ -100,7 +100,11 @@ fn pnpm_versions_select_list_clear_and_uninstall_independently() {
         .assert()
         .success()
         .stdout("   node@12.26.0\n   pnpm@12.27.0\n   yarn@12.26.0\n");
-    fixture.manager().args(["unuse", "pnpm"]).assert().success();
+    fixture
+        .manager()
+        .args(["unuse", "-g", "pnpm"])
+        .assert()
+        .success();
     fixture
         .manager()
         .args(["uninstall", "pnpm@12.27.0"])

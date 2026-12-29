@@ -446,7 +446,7 @@ fn target_commands_require_a_target() {
     for (command, target) in [
         ("install", "<TOOL[@VERSION]>"),
         ("uninstall", "<TOOL@VERSION>"),
-        ("use", "<TOOL@VERSION>"),
+        ("use", "<TOOL[@VERSION]>"),
     ] {
         verslot_command()
             .arg(command)
@@ -566,9 +566,9 @@ fn invalid_targets_report_shared_diagnostics_before_execution() {
         for (target, error) in cases {
             let diagnostic = if command != "uninstall" {
                 match target {
-                    "node" | "node@latest" if command == "install" => continue,
+                    "node" | "node@latest" => continue,
                     "node@22" | "node@22.1" => continue,
-                    "node@latest" | "node@lts" => NonAsciiDigits.to_string(),
+                    "node@lts" => NonAsciiDigits.to_string(),
                     _ if error == ComponentCount => {
                         "invalid version: expected major, major.minor, or major.minor.patch"
                             .to_owned()
@@ -835,10 +835,12 @@ fn each_command_provides_help() {
     ] {
         let expected_usage = if command == "install" {
             "Usage: verslot install <TOOL[@VERSION]>".to_owned()
-        } else if matches!(command, "uninstall" | "use") {
+        } else if command == "use" {
+            "Usage: verslot use [OPTIONS] <TOOL[@VERSION]>".to_owned()
+        } else if command == "uninstall" {
             format!("Usage: verslot {command} <TOOL@VERSION>")
         } else if command == "unuse" {
-            "Usage: verslot unuse <TOOL>".to_owned()
+            "Usage: verslot unuse [OPTIONS] <TOOL>".to_owned()
         } else {
             format!("Usage: verslot {command}")
         };

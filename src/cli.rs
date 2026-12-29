@@ -95,26 +95,39 @@ pub(crate) enum Command {
     Install {
         /// Use node, pnpm or yarn with no version or @latest for the latest official release.
         /// A major or major.minor installs the newest remote match. Exact versions are also accepted.
-        #[arg(value_name = "TOOL[@VERSION]", value_parser = VersionRequest::parse_install)]
+        #[arg(value_name = "TOOL[@VERSION]", value_parser = VersionRequest::parse_optional_version)]
         target: VersionRequest,
     },
-    /// Uninstall a tool version.
+    /// Uninstall an exact version unless globally selected. Keep project files unchanged.
     Uninstall {
         #[arg(value_name = "TOOL@VERSION")]
         target: Target,
     },
-    /// Select an installed tool version.
+    /// Select an installed version in the nearest verslot.toml.
+    ///
+    /// Searches the working directory and its parents. Creates verslot.toml
+    /// in the working directory if none is found. Never downloads versions.
     #[command(name = "use")]
     Use {
-        /// Exact version, major, or major.minor; partial versions select the newest installed match.
-        #[arg(value_name = "TOOL@VERSION")]
+        /// Tool with an exact version, major or major.minor. Omit the version
+        /// or use @latest to follow the newest installed version.
+        #[arg(value_name = "TOOL[@VERSION]", value_parser = VersionRequest::parse_optional_version)]
         target: VersionRequest,
+        /// Write the exact resolved version instead of the request.
+        #[arg(long, conflicts_with = "global")]
+        pin: bool,
+        /// Set a fixed global version, ignoring project files.
+        #[arg(short = 'g', long)]
+        global: bool,
     },
-    /// Clear a tool's global version selection, keeping its installed versions.
+    /// Remove a tool declaration only from the nearest verslot.toml.
     Unuse {
         /// Tool name without a version.
         #[arg(value_name = "TOOL")]
         tool: Tool,
+        /// Clear the global selection, ignoring project files.
+        #[arg(short = 'g', long)]
+        global: bool,
     },
     /// List installed versions and show effective requests and their sources in a terminal.
     ///
