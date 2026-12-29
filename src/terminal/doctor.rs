@@ -14,6 +14,7 @@ pub(crate) enum Selection {
 pub(crate) struct Doctor {
     color: bool,
     pub directories: Option<(String, String)>,
+    pub details: Vec<String>,
     pub selections: [Selection; 3],
     pub matches: Vec<(&'static str, String)>,
     conflicts: Vec<&'static str>,
@@ -102,8 +103,18 @@ impl Doctor {
         if !verbose {
             return output;
         }
+        if !self.details.is_empty() {
+            output.push('\n');
+        }
+        for line in self.details {
+            output.push_str(&logger::format_lines(
+                Symbol::None,
+                &format!("{line}\n"),
+                false,
+            ));
+        }
         let paint = |style: Style, s: &str| style.paint(s, self.color);
-        let mut rows = vec![paint(Style::TableHeader, "Tool    Selection")];
+        let mut rows = vec![paint(Style::TableHeader, "Tool    Global selection")];
         for (tool, state) in Tool::ALL.into_iter().zip(self.selections) {
             let value = match state {
                 Selection::Selected(version) => paint(Style::Green, &version.to_string()),

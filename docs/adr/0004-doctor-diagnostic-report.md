@@ -1,8 +1,10 @@
 # Report doctor findings on stdout
 
 `verslot doctor` shows a short status or findings with recovery suggestions.
-Use `--verbose` to include storage and shim paths, selections, PATH matches,
-and Yarn's Node.js resolution. Both modes write plain text to stdout so
+Use `--verbose` to include the working directory, every candidate `verslot.toml`
+through the filesystem root, nearest and shadowed declarations, effective
+starting versions with sources, global selections, storage and shim paths,
+PATH matches and Yarn's Node.js resolution. Both modes write plain text to stdout so
 redirection preserves the report.
 
 Diagnosed configuration or state errors and checks that cannot be completed
@@ -17,9 +19,20 @@ invalid selection state must not be treated as unselected.
 Installed versions alone do not make absent shims erroneous when no tools are
 selected and no shim configuration has been created.
 
-Report the first PATH match for `verslot`, `node`, `npm`, `npx`, `yarn` and
-`yarnpkg` using the diagnostic process's inherited PATH. These observations do not
-describe shell aliases, functions or command caches.
+Read project files without editing them. Resolve each tool as its shim does.
+A missing or damaged project match, an invalid nearest declaration or a file
+failure blocking any tool is an error. Check global selections independently,
+including shadowed links. A broken global link remains an error even when the
+project can start that tool.
+
+Warn about unknown keys, sections and tools, shadowed invalid declarations
+and ancestor file failures that block no tool. Warnings alone exit with status
+`0`. Empty configurations and unselected tools appear in verbose details.
+Absence of a project file is normal.
+
+Report the first PATH match for `verslot`, `node`, `npm`, `npx`, `yarn`,
+`yarnpkg` and `pnpm` using the diagnostic process's inherited PATH. These
+observations do not describe shell aliases, functions or command caches.
 
 On Windows, search PATH directories in order and candidate extensions in
 `PATHEXT` order, without adding PowerShell-specific `.ps1` handling. On Unix,
@@ -33,8 +46,9 @@ point to the expected shim. Merely including the shim directory on PATH is
 insufficient. Support for a tool does not by itself require that tool's shims to
 exist.
 
-Only globally selected tools require their commands to resolve to the expected
-shims: `node`, `npm` and `npx` for Node.js, and `yarn` and `yarnpkg` for Yarn.
+Only effectively selected tools require their commands to resolve to the expected
+shims: `node`, `npm` and `npx` for Node.js, `yarn` and `yarnpkg` for Yarn,
+and `pnpm` for standalone pnpm.
 Missing shims for unselected tools are informational, even when other shims
 exist. Report the PATH match for `verslot` without requiring it to be the shim
 entry; a Cargo-installed CLI is acceptable.
@@ -46,11 +60,16 @@ Node.js or making that finding alone an error exit.
 For selected Yarn, inspect its Node.js dependency using Yarn's existing launch
 lookup rules, including the Windows search for `node.exe`. A system Node.js is
 acceptable when found first. If the first Node.js is a Verslot shim, it needs a
-valid selected Node.js installation; an unselected or damaged Node.js selection
+valid effective Node.js installation; an unselected or damaged Node.js selection
 is a Yarn dependency error even if a system Node.js appears later on PATH.
 No Node.js process is started and no version compatibility is inferred.
 
+Report only the versions Verslot starts. Leave native project delegation to
+[Yarn](0003-yarn-global-selection.md) and [pnpm](0005-pnpm-standalone-distribution.md).
+Do not run tools or diagnose conflicts with native package manager settings.
+
 The feature requirements and acceptance criteria are tracked in
-[Issue #38](https://github.com/verslot/verslot/issues/38).
+[Issue #38](https://github.com/verslot/verslot/issues/38) and
+[Issue #88](https://github.com/verslot/verslot/issues/88).
 Setup's planned shim generation based on installed tools is tracked separately
 in [Issue #42](https://github.com/verslot/verslot/issues/42).

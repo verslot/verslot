@@ -66,3 +66,16 @@ global selection and leaves all project files untouched. An exact project
 request can become unavailable. A partial request or `latest` can select a
 different installation on the next launch. Check `verslot current` for
 effective versions and `verslot ls` in a terminal for their sources.
+
+## Diagnose a project
+
+Run `verslot doctor --verbose` in the directory where you run the tool.
+Follow the lookup from that directory to the root to see which declaration
+wins for each tool. Compare the effective starting versions with the global
+selections and the first command matches on PATH. Yarn and pnpm can delegate
+to another version using their own project settings.
+
+A broken global selection still needs repair even when a project overrides
+it. Unknown entries and hidden invalid declarations produce warnings.
+`verslot doctor` shows findings without the lookup details. Both modes are
+read-only and write the report to stdout.

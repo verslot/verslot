@@ -384,6 +384,7 @@ fn invalid_selection_entry_leaves_other_findings_available() {
         .stderr("")
         .stdout(predicate::str::contains("node: invalid selection"))
         .stdout(predicate::str::contains("node: unselected").not())
+        .stdout(predicate::str::contains("node: unavailable (global)"))
         .stdout(predicate::str::contains("yarn: selected yarn@4.9.2"))
         .stdout(predicate::str::contains("(external Node.js)"));
     assert_eq!(fs::read(&current).unwrap(), b"invalid selection entry");
@@ -402,6 +403,11 @@ fn a_busy_storage_still_reports_path_matches() {
         .open(fixture.root.join(".mutation.lock"))
         .unwrap();
     lock.try_lock().unwrap();
+    fs::write(
+        fixture.directory.join("verslot.toml"),
+        "[tools]\nnode=false\nyarn='4'",
+    )
+    .unwrap();
 
     doctor(&fixture, &[&fixture.root.join("shims")])
         .arg("--verbose")
@@ -409,6 +415,11 @@ fn a_busy_storage_still_reports_path_matches() {
         .code(1)
         .stderr("")
         .stdout(predicate::str::contains("storage is busy"))
+        .stdout(predicate::str::contains(
+            "invalid nearest declaration tools.node",
+        ))
+        .stdout(predicate::str::contains("yarn@4 (nearest)"))
+        .stdout(predicate::str::contains("yarn: unavailable"))
         .stdout(predicate::str::contains("node: cannot check selection"))
         .stdout(predicate::str::contains("yarn: cannot check selection"))
         .stdout(predicate::str::contains(format!(
@@ -522,5 +533,166 @@ fn a_path_symlink_to_the_node_shim_still_requires_a_selection() {
         ));
     select_node_with_bundles(&fixture);
     doctor(&fixture, &path).assert().success().stderr("");
+    fixture.finish();
+}
+
+#[test]
+fn project_versions_drive_shims_bundles_and_yarn_even_with_broken_globals() {
+    let fixture = Fixture::new();
+    select_node_with_bundles(&fixture);
+    fixture.seed("24.1.0");
+    fixture.seed_yarn("4.9.2");
+    fixture.seed_pnpm("12.26.0");
+    fixture.setup();
+    let shims = fixture.root.join("shims");
+    let project = fixture.directory.join("verslot.toml");
+    fs::write(&project, "[tools]\nnode='24'\nyarn='4'\npnpm='latest'").unwrap();
+    fs::write(
+        fixture.directory.join("package.json"),
+        r#"{"packageManager":"yarn@3.0.0"}"#,
+    )
+    .unwrap();
+    doctor(&fixture, &[&shims])
+        .arg("--verbose")
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("node: selected node@22.0.0"))
+        .stdout(predicate::str::contains(format!(
+            "node@24.1.0 ({})",
+            display_path(&project)
+        )))
+        .stdout(predicate::str::contains("pnpm@12.26.0"))
+        .stdout(predicate::str::contains("yarn@4.9.2"))
+        .stdout(predicate::str::contains(
+            "bundled npm unavailable for node@24.1.0",
+        ))
+        .stdout(predicate::str::contains("(Verslot shim)"));
+
+    let earlier = external_node(&fixture);
+    write_node_fixture(&earlier.join(executable_name("yarn")));
+    doctor(&fixture, &[&earlier, &shims])
+        .arg("--verbose")
+        .assert()
+        .code(1)
+        .stdout(predicate::str::contains("yarn: shadowed by"))
+        .stdout(predicate::str::contains("(external Node.js)"));
+
+    fs::write(
+        fixture.root.join("installs/node/22.0.0/.verslot-install"),
+        "broken",
+    )
+    .unwrap();
+    fs::remove_file(fixture.shim_path("pnpm")).unwrap();
+    doctor(&fixture, &[&shims])
+        .assert()
+        .code(1)
+        .stderr("")
+        .stdout(predicate::str::contains("node: invalid selection (global:"))
+        .stdout(predicate::str::contains("Missing or unusable shims: pnpm"))
+        .stdout(predicate::str::contains("without a valid selection").not());
+
+    fs::write(
+        fixture.root.join("installs/node/24.1.0/.verslot-install"),
+        "broken",
+    )
+    .unwrap();
+    doctor(&fixture, &[&shims])
+        .assert()
+        .code(1)
+        .stderr("")
+        .stdout(predicate::str::contains("cannot resolve node@24"))
+        .stdout(predicate::str::contains("without a valid selection"));
+    fixture.finish();
+}
+
+#[test]
+fn complete_lookup_distinguishes_shadowed_problems_from_blocking_errors() {
+    let fixture = Fixture::new();
+    select_node_with_bundles(&fixture);
+    fixture.seed_pnpm("12.26.0");
+    fixture.seed_yarn("4.9.2");
+    fixture.setup();
+    let shims = fixture.root.join("shims");
+    let parent = fixture.directory.join("parent");
+    let cwd = parent.join("child");
+    fs::create_dir_all(&cwd).unwrap();
+    fs::write(
+        fixture.directory.join("verslot.toml"),
+        "[broken # unrelated content",
+    )
+    .unwrap();
+    fs::write(
+        parent.join("verslot.toml"),
+        "extra=1\n[other]\n[tools]\nnode=false\nyarn='3'\nbun='1'",
+    )
+    .unwrap();
+    let file = cwd.join("verslot.toml");
+    fs::write(&file, "[tools]\nnode='22'\npnpm='12'\nyarn='4'").unwrap();
+    let run = || {
+        let mut command = doctor(&fixture, &[&shims]);
+        command.current_dir(&cwd);
+        command
+    };
+    run()
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("Warning:").count(5))
+        .stdout(predicate::str::contains("unknown key"))
+        .stdout(predicate::str::contains("unknown section"))
+        .stdout(predicate::str::contains("unknown tool"))
+        .stdout(predicate::str::contains("invalid shadowed declaration"))
+        .stdout(predicate::str::contains("shadowed file error"))
+        .stdout(predicate::str::contains("unrelated content").not())
+        .stdout(predicate::str::contains("Working directory").not());
+    run()
+        .arg("--verbose")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(format!(
+            "Working directory: {}",
+            display_path(&cwd)
+        )))
+        .stdout(predicate::str::contains("yarn@3 (shadowed)"))
+        .stdout(predicate::str::contains("node@22 (nearest)"))
+        .stdout(predicate::str::contains("verslot.toml: not found"))
+        .stdout(predicate::str::contains("Global selections:"));
+    let bad = "[tools]\nnode='bad'\nyarn='99'";
+    fs::write(&file, bad).unwrap();
+    run()
+        .assert()
+        .code(1)
+        .stderr("")
+        .stdout(predicate::str::contains("Warning:"))
+        .stdout(predicate::str::contains("Error:").count(3))
+        .stdout(predicate::str::contains(
+            "invalid nearest declaration tools.node",
+        ))
+        .stdout(predicate::str::contains("blocks pnpm"))
+        .stdout(predicate::str::contains(
+            "no installed version matches yarn@99",
+        ));
+    assert_eq!(fs::read_to_string(file).unwrap(), bad);
+    fixture.finish();
+}
+
+#[test]
+fn empty_project_is_informational_and_invalid_syntax_exits_two() {
+    let fixture = Fixture::new();
+    fs::write(fixture.directory.join("verslot.toml"), "# empty\n[tools]").unwrap();
+    doctor(&fixture, &[])
+        .arg("--verbose")
+        .assert()
+        .success()
+        .stderr("")
+        .stdout(predicate::str::contains("No supported tool declarations"))
+        .stdout(predicate::str::contains("Warning:").not());
+    doctor(&fixture, &[])
+        .arg("--global")
+        .assert()
+        .code(2)
+        .stdout("");
+    assert!(!fixture.root.exists());
     fixture.finish();
 }

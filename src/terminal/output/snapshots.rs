@@ -30,6 +30,25 @@ fn doctor_sample(id: &str, windows: bool, color: bool) -> String {
             report.shadow("node", found, &shim("node"));
             report.path_hint(&shims, windows);
             report.directories = Some((root.into(), shims));
+            let (cwd, parent) = if windows {
+                (r"C:\app", r"C:\verslot.toml")
+            } else {
+                ("/app", "/verslot.toml")
+            };
+            let project = format!("{cwd}{}verslot.toml", if windows { "\\" } else { "/" });
+            report.details = vec![
+                format!("Working directory: {cwd}"),
+                "Project lookup (nearest first):".into(),
+                format!("{project}:"),
+                "node@22 (nearest)".into(),
+                format!("{parent}:"),
+                "node@16 (shadowed)".into(),
+                "Effective starting versions:".into(),
+                format!("node@22.0.0 ({project})"),
+                "pnpm: unselected".into(),
+                "yarn@4.9.2 (global)".into(),
+                format!("Yarn Node.js: {found} (external Node.js)"),
+            ];
             report.selections = [
                 Selection::Selected("node@16.20.2".parse::<Target>().unwrap().version),
                 Selection::Unselected,
