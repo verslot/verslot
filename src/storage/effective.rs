@@ -1,5 +1,5 @@
 use super::*;
-use crate::inventory::read_matching_installations;
+use crate::inventory::{read_installations, read_matching_installations};
 use crate::project::{Discovery, Lookup};
 use std::collections::BTreeMap;
 
@@ -19,13 +19,37 @@ pub(crate) enum Selection {
     Global(io::Result<Option<Version>>),
 }
 
+pub(crate) type Selections = BTreeMap<Tool, Selection>;
+
 impl Storage {
+    pub(crate) fn effective_inventory(
+        &self,
+        cwd: &Path,
+    ) -> io::Result<(Vec<Target>, io::Result<Selections>)> {
+        // Keep the inventory and its annotations under the same read lock.
+        // A selection error still permits listing independently validated rows.
+        let state = self.open_selection_read();
+        let rows = read_installations(self.root())?;
+        let selections =
+            state.map(|state| self.resolve_effective(cwd, &Tool::ALL, state, Some(&rows)));
+        Ok((rows, selections))
+    }
+
     pub(crate) fn effective_selections(
         &self,
         cwd: &Path,
         tools: &[Tool],
-    ) -> io::Result<BTreeMap<Tool, Selection>> {
-        let state = self.open_selection_read()?;
+    ) -> io::Result<Selections> {
+        Ok(self.resolve_effective(cwd, tools, self.open_selection_read()?, None))
+    }
+
+    fn resolve_effective(
+        &self,
+        cwd: &Path,
+        tools: &[Tool],
+        state: Option<(PathBuf, Option<StorageLock>)>,
+        inventory: Option<&[Target]>,
+    ) -> Selections {
         let discovery = Discovery::find(cwd, tools, Lookup::Nearest);
         let mut selections = BTreeMap::new();
         for &tool in tools {
@@ -36,7 +60,9 @@ impl Storage {
                     request,
                     version: match &state {
                         None => Ok(None),
-                        Some((root, lock)) => resolve_local(root, lock.as_ref(), request),
+                        Some((root, lock)) => {
+                            resolve_local(root, lock.as_ref(), request, inventory)
+                        }
                     },
                 },
                 None => Selection::Global(match &state {
@@ -46,7 +72,7 @@ impl Storage {
             };
             selections.insert(tool, selection);
         }
-        Ok(selections)
+        selections
     }
 }
 
@@ -54,6 +80,7 @@ fn resolve_local(
     root: &Path,
     lock: Option<&StorageLock>,
     request: VersionRequest,
+    inventory: Option<&[Target]>,
 ) -> io::Result<Option<Version>> {
     // Never inspect installations unlocked, even when the global link is shadowed.
     if lock.is_none() {
@@ -64,6 +91,12 @@ fn resolve_local(
                 "installations exist without mutation lock",
             )),
         };
+    }
+    if let Some(rows) = inventory {
+        return Ok(rows
+            .iter()
+            .rfind(|row| request.matches(row))
+            .map(|row| row.version));
     }
     let mut matches =
         read_matching_installations(root, &[request.tool()], |target| request.matches(target))?;

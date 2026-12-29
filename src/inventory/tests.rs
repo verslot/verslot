@@ -64,6 +64,54 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn partial_queries_have_identical_diagnostics_in_both_output_modes() {
+    let mut fixture = Fixture::new();
+    let storage = Storage::from_source(Some(fixture.base.as_os_str())).unwrap();
+    fixture.root = storage.root().to_owned();
+    fixture.install("22.0.0");
+    fixture.install("24.0.0");
+    fs::write(fixture.root.join(".mutation.lock"), "preserved").unwrap();
+    let file = fixture.base.join("verslot.toml");
+    fs::write(&file, "[tools]\nnode='24'\npnpm='11'\nyarn=false").unwrap();
+    let source = output::format_path_for_display(&file);
+    let render = |list, terminal| {
+        let (rows, selections) = if list {
+            storage.effective_inventory(&fixture.base).unwrap()
+        } else {
+            (
+                vec![],
+                storage.effective_selections(&fixture.base, &Tool::ALL),
+            )
+        };
+        let mut stdout = String::new();
+        let error = report(list, rows, selections, |rows, requests| {
+            stdout = output::inventory_lines(rows, requests, terminal, false);
+        })
+        .unwrap_err();
+        (stdout, error)
+    };
+    let (table, error) = render(true, true);
+    let (records, redirected_error) = render(true, false);
+    assert_eq!(error, redirected_error);
+    assert!(error.contains("tools.yarn"));
+    assert!(table.contains("node    22.0.0\n"));
+    assert!(table.contains(&format!("node    24.0.0          {source}    24\n")));
+    assert!(table.contains(&format!("pnpm    11 (missing)    {source}    11\n")));
+    assert_eq!(records, "   node@22.0.0\n   node@24.0.0\n");
+
+    let (table, error) = render(false, true);
+    let (records, redirected_error) = render(false, false);
+    assert_eq!(error, redirected_error);
+    assert!(error.contains("pnpm@11") && error.contains("tools.yarn"));
+    assert_eq!(table, "   Tool    Version\n   node    24.0.0\n");
+    assert_eq!(records, "   node@24.0.0\n");
+    assert_eq!(
+        fs::read_to_string(fixture.root.join(".mutation.lock")).unwrap(),
+        "preserved"
+    );
+}
+
+#[test]
 fn missing_and_empty_inventory_paths_do_not_create_storage() {
     let fixture = Fixture::new();
     assert!(read_installations(&fixture.root).unwrap().is_empty());

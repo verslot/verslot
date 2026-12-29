@@ -4,8 +4,119 @@ use std::path::Path;
 
 use crate::installation::{real_directory, validate_installation};
 use crate::storage::Storage;
-use crate::target::{Target, Tool};
+use crate::storage::effective::{Selection, Selections};
+use crate::target::{Target, Tool, Version};
+use crate::terminal::output;
 
+pub(crate) enum Query {
+    List,
+    Current { global: bool },
+}
+
+pub(crate) struct Request {
+    pub tool: Tool,
+    pub version: Option<Version>,
+    pub source: String,
+    pub requested: String,
+}
+
+pub(crate) fn query(query: Query) -> Result<(), String> {
+    let list = matches!(query, Query::List);
+    let command = if list { "list" } else { "current" };
+    let failure = |error| format!("{command}: {error}");
+    let storage = Storage::from_env().map_err(failure)?;
+    let (rows, selections) = match query {
+        Query::List => storage
+            .effective_inventory(&std::env::current_dir().map_err(failure)?)
+            .map_err(failure)?,
+        Query::Current { global: true } => (
+            Vec::new(),
+            storage.inspect_selections().map(|versions| {
+                Tool::ALL
+                    .into_iter()
+                    .zip(versions.map(Selection::Global))
+                    .collect()
+            }),
+        ),
+        Query::Current { global: false } => (
+            Vec::new(),
+            std::env::current_dir().and_then(|cwd| storage.effective_selections(&cwd, &Tool::ALL)),
+        ),
+    };
+    report(list, rows, selections, output::print_inventory)
+        .map_err(|error| format!("{command}: {error}"))
+}
+
+fn report(
+    list: bool,
+    mut rows: Vec<Target>,
+    selections: io::Result<Selections>,
+    print: impl FnOnce(&[Target], Option<&[Request]>),
+) -> Result<(), String> {
+    let mut errors = Vec::new();
+    let mut requests = Vec::new();
+    let selections = selections.unwrap_or_else(|error| {
+        errors.push(error.to_string());
+        Default::default()
+    });
+    for (tool, selection) in selections {
+        let (version, source, requested) = match selection {
+            Selection::Invalid { path, error } => {
+                errors.push(format!(
+                    "{tool}: {}: {error}",
+                    output::format_path_for_display(&path)
+                ));
+                continue;
+            }
+            Selection::Global(Ok(None)) => continue,
+            Selection::Global(Ok(Some(version))) => {
+                (Some(version), "global".to_owned(), version.to_string())
+            }
+            Selection::Global(Err(error)) => {
+                errors.push(format!("{tool}: {error}"));
+                continue;
+            }
+            Selection::Project {
+                path,
+                request,
+                version,
+            } => {
+                let source = output::format_path_for_display(&path);
+                match version {
+                    Err(error) => {
+                        errors.push(format!("{request} ({source}): {error}"));
+                        continue;
+                    }
+                    Ok(None) if !list => {
+                        errors.push(format!("{request} ({source}): no matching installation"));
+                        continue;
+                    }
+                    Ok(version) => (version, source, request.requested_version()),
+                }
+            }
+        };
+        if list {
+            requests.push(Request {
+                tool,
+                version,
+                source,
+                requested,
+            });
+        } else if let Some(version) = version {
+            rows.push(Target { tool, version });
+        }
+    }
+    if errors.is_empty() || !rows.is_empty() || !requests.is_empty() {
+        print(&rows, list.then_some(&requests));
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn list_installed() -> Result<Vec<Target>, String> {
     let storage = Storage::from_env().map_err(|error| format!("list: {error}"))?;
     read_installations(storage.root()).map_err(|error| format!("list: {error}"))

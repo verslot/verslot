@@ -2,6 +2,7 @@ use std::io::{self, IsTerminal};
 use std::path::Path;
 
 use crate::commands::{CleanupWarning, CommandOutcome};
+use crate::inventory::Request;
 use crate::target::Target;
 use crate::terminal::logger::{self, Style, Symbol};
 
@@ -156,17 +157,17 @@ fn warning_lines(warnings: &[CleanupWarning], terminal: bool, color: bool) -> St
     blocks.join("\n")
 }
 
-// Only list needs a status column. In current, every row is selected.
-pub(crate) fn print_inventory(rows: &[Target], selections: Option<&[Target]>, terminal: bool) {
+pub(crate) fn print_inventory(rows: &[Target], selections: Option<&[Request]>) {
+    let terminal = io::stdout().is_terminal();
     print!(
         "{}",
         inventory_lines(rows, selections, terminal, logger::stdout_color_enabled())
     );
 }
 
-fn inventory_lines(
+pub(crate) fn inventory_lines(
     rows: &[Target],
-    selections: Option<&[Target]>,
+    selections: Option<&[Request]>,
     terminal: bool,
     color: bool,
 ) -> String {
@@ -174,7 +175,7 @@ fn inventory_lines(
         let records: String = rows.iter().map(|target| format!("{target}\n")).collect();
         return logger::format_lines(Symbol::None, &records, false);
     }
-    if rows.is_empty() {
+    if rows.is_empty() && selections.is_none_or(<[Request]>::is_empty) {
         if selections.is_none() {
             return logger::message_lines(Symbol::Info, "No tools selected.", &[], &[], color);
         }
@@ -194,39 +195,62 @@ fn inventory_lines(
     )
 }
 
-fn inventory_table(rows: &[Target], selections: Option<&[Target]>, color: bool) -> String {
-    let tool_width = rows
+fn inventory_table(rows: &[Target], selections: Option<&[Request]>, color: bool) -> String {
+    let requests = selections.unwrap_or_default();
+    let mut lines: Vec<_> = rows
         .iter()
-        .map(|row| row.tool.to_string().len())
-        .max()
-        .unwrap_or(0)
-        .max("Tool".len());
-    let version_width = rows
+        .map(|row| {
+            let request = requests
+                .iter()
+                .find(|r| r.tool == row.tool && r.version == Some(row.version));
+            (row.tool, row.version.to_string(), request)
+        })
+        .collect();
+    for request in requests.iter().filter(|r| r.version.is_none()) {
+        lines.push((
+            request.tool,
+            format!("{} (missing)", request.requested),
+            Some(request),
+        ));
+    }
+    lines.sort_by_key(|line| line.0);
+    let version_width = lines
         .iter()
-        .map(|row| row.version.to_string().len())
+        .map(|line| line.1.len())
         .max()
-        .unwrap_or(0)
+        .unwrap_or_default()
         .max("Version".len());
+    let source_width = requests
+        .iter()
+        .map(|r| r.source.chars().count())
+        .max()
+        .unwrap_or_default()
+        .max("Source".len());
     let header = if selections.is_some() {
         format!(
-            "{:<tool_width$}    {:<version_width$}    Status",
-            "Tool", "Version"
+            "Tool    {:<version_width$}    {:<source_width$}    Requested",
+            "Version", "Source"
         )
     } else {
-        format!("{:<tool_width$}    Version", "Tool")
+        "Tool    Version".to_owned()
     };
     let mut output = Style::TableHeader.paint(&header, color);
     output.push('\n');
-    for target in rows {
-        let tool = target.tool.to_string();
-        let selected = selections.is_none_or(|items| items.contains(target));
-        let mut version = target.version.to_string();
-        if selected && selections.is_some() {
-            version = format!("{version:<version_width$}    current");
-        }
-        output.push_str(&Style::Cyan.paint(&format!("{tool:<tool_width$}"), color));
+    for (tool, version, request) in lines {
+        output.push_str(&Style::Cyan.paint(&tool.to_string(), color));
         output.push_str("    ");
-        output.push_str(&Style::Green.paint(&version, color && selected));
+        if let Some(request) = request {
+            output.push_str(&Style::Green.paint(
+                &format!("{version:<version_width$}"),
+                color && request.version.is_some(),
+            ));
+            output.push_str(&format!(
+                "    {:<source_width$}    {}",
+                request.source, request.requested
+            ));
+        } else {
+            output.push_str(&Style::Green.paint(&version, color && selections.is_none()));
+        }
         output.push('\n');
     }
     output
@@ -581,61 +605,38 @@ mod tests {
     }
 
     #[test]
-    fn list_aligns_status_even_without_color() {
-        let installations = [
-            "node@18.18.0".parse::<Target>().unwrap(),
-            "node@24.20.10".parse().unwrap(),
-            "yarn@4.9.2".parse().unwrap(),
+    fn list_aligns_sources_and_omits_missing_requests_from_records() {
+        let node: Target = "node@24.20.10".parse().unwrap();
+        let rows = ["node@18.18.0".parse().unwrap(), node];
+        let requests = [
+            Request {
+                tool: node.tool,
+                version: Some(node.version),
+                source: "global".into(),
+                requested: "24.20.10".into(),
+            },
+            Request {
+                tool: crate::target::Tool::Pnpm,
+                version: None,
+                source: "/verslot.toml".into(),
+                requested: "11".into(),
+            },
         ];
         assert_eq!(
-            inventory_table(&installations, Some(&installations[1..]), false),
+            inventory_table(&rows, Some(&requests), false),
             concat!(
-                "Tool    Version     Status\n",
+                "Tool    Version         Source           Requested\n",
                 "node    18.18.0\n",
-                "node    24.20.10    current\n",
-                "yarn    4.9.2       current\n",
+                "node    24.20.10        global           24.20.10\n",
+                "pnpm    11 (missing)    /verslot.toml    11\n",
             )
         );
-    }
-
-    #[test]
-    fn list_colors_headers_tools_and_selected_version() {
-        let installations = [
-            "node@18.18.0".parse::<Target>().unwrap(),
-            "node@24.20.0".parse::<Target>().unwrap(),
-        ];
         assert_eq!(
-            inventory_table(&installations, Some(&installations[1..]), true),
-            concat!(
-                "\x1b[3;35mTool    Version    Status\x1b[0m\n",
-                "\x1b[36mnode\x1b[0m    18.18.0\n",
-                "\x1b[36mnode\x1b[0m    \x1b[32m24.20.0    current\x1b[0m\n",
-            )
+            inventory_lines(&rows, Some(&requests), false, true),
+            "   node@18.18.0\n   node@24.20.10\n"
         );
-    }
-
-    #[test]
-    fn list_without_selection_keeps_status_blank() {
-        let target: Target = "node@22.0.0".parse().unwrap();
-        assert_eq!(
-            inventory_table(&[target], Some(&[]), true),
-            concat!(
-                "\x1b[3;35mTool    Version    Status\x1b[0m\n",
-                "\x1b[36mnode\x1b[0m    22.0.0\n",
-            )
-        );
-    }
-
-    #[test]
-    fn redirected_list_keeps_plain_targets_without_headers_or_colors() {
-        let installations = [
-            "node@18.18.0".parse::<Target>().unwrap(),
-            "node@24.20.0".parse::<Target>().unwrap(),
-        ];
-        assert_eq!(
-            inventory_lines(&installations, Some(&installations[1..]), false, true),
-            "   node@18.18.0\n   node@24.20.0\n"
-        );
+        assert!(inventory_lines(&[], Some(&requests[1..]), true, false).contains("11 (missing)"));
+        assert_eq!(inventory_lines(&[], Some(&requests[1..]), false, false), "");
     }
 
     #[test]
@@ -676,9 +677,20 @@ mod tests {
     fn same_numbered_tools_have_independent_selection_colors_and_current_rows() {
         let node: Target = "node@4.9.2".parse().unwrap();
         let yarn: Target = "yarn@4.9.2".parse().unwrap();
-        let output = inventory_table(&[node, yarn], Some(&[yarn]), true);
+        let output = inventory_table(
+            &[node, yarn],
+            Some(&[Request {
+                tool: yarn.tool,
+                version: Some(yarn.version),
+                source: "global".into(),
+                requested: "4.9.2".into(),
+            }]),
+            true,
+        );
         assert!(output.contains("\x1b[36mnode\x1b[0m    4.9.2\n"));
-        assert!(output.contains("\x1b[36myarn\x1b[0m    \x1b[32m4.9.2      current"));
+        assert!(
+            output.contains("\x1b[36myarn\x1b[0m    \x1b[32m4.9.2  \x1b[0m    global    4.9.2")
+        );
         assert_eq!(
             inventory_lines(&[node, yarn], None, false, true),
             "   node@4.9.2\n   yarn@4.9.2\n"

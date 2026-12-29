@@ -25,10 +25,6 @@ node --version
 Use the same commands with `pnpm@<version>` or `yarn@<version>`.
 Yarn requires Node.js on `PATH`.
 
-To install the latest official release, run `verslot install node`, `verslot install pnpm`
-or `verslot install yarn`. Omitting the version is equivalent to `@latest`.
-Installation leaves your active versions unchanged.
-
 ## Project versions
 
 Create `verslot.toml` in your project to override global versions:
@@ -40,11 +36,7 @@ pnpm = "12.26.0"
 yarn = "latest"
 ```
 
-On each launch, Verslot searches from the working directory upward for the
-nearest declaration of that tool. It uses the newest installed match, or the
-global selection if no declaration exists. Invalid or unavailable requests
-stop the launch. Verslot never downloads tools during launch. `npm` and `npx` use the selected Node.js
-installation. No shell hook is required.
+Run `verslot current` to see the effective versions.
 
 ## Help
 

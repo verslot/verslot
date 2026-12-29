@@ -13,7 +13,7 @@ Opening the page runs no commands and requires no server.
 | Information or unchanged state | ○ | Cyan |
 | Nonfatal warning | ⚠ | Yellow |
 | Failed operation | ✘ | Red |
-| Selected version in a list | `current` | Green |
+| Effective installed version | Version number | Green |
 
 Use sentence case and omit the final period on a heading. Put two spaces
 after the symbol and indent continuation lines by three cells. Use the
@@ -32,10 +32,23 @@ cyan and keep them readable without color.
 [List](cli-preview.html#list) and [current](cli-preview.html#current) share
 an italic magenta header, cyan tool names and green selected versions.
 Indent by three cells, align columns to the widest value or header and
-separate columns by four spaces. In `list`, left-align green `current` labels
-under `Status`. Leave the status blank for unselected versions and display
-those versions in the default color. Omit the `Status` column from `current`.
-Use an informational message for empty terminal results.
+separate columns by four spaces. Both queries are offline and read-only.
+
+`current` shows Tool and Version. Each tool uses its nearest `verslot.toml`
+declaration and the highest matching installation, falling back to its global
+selection only when undeclared. `current -g` / `--global` skips project lookup.
+Unselected tools are omitted. Missing matches fail the query.
+
+`list` / `ls` shows Tool, Version, Source and Requested. Only effective rows
+show the absolute declaring file path and original request, or `global` and
+the exact version. Show missing requests such as `11 (missing)` in the default
+color. Missing requests and unknown tools alone succeed.
+
+Redirected output contains only `tool@version` records for installed versions
+(`list`) or resolved selections (`current`). Empty results produce no records.
+Use an informational message for successful empty terminal results. In both
+modes, preserve successful rows on configuration errors, leaving unresolved
+metadata blank. Report failures on stderr and exit 1, including integrity errors.
 
 ## Reviewing a change
 

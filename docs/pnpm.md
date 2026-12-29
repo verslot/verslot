@@ -51,8 +51,9 @@ standard streams, exit status and interrupts through to the selected pnpm.
 
 pnpm keeps its native project configuration, including downloading and running
 a version declared by `packageManager` or `devEngines.packageManager`.
-`verslot current` reports the global selection, which may differ from both
-the version chosen by `verslot.toml` and the one pnpm delegates to.
+`verslot current` reports the effective Verslot selection, including a project
+request from `verslot.toml`. Use `verslot current -g` to see the global selection.
+Neither command follows pnpm's own delegation.
 pnpm's own versions and caches remain outside Verslot's inventory.
 The shim uses the nearest `tools.pnpm` declaration in `verslot.toml`, falling
 back to the global selection only when no declaration exists. If the selected

@@ -642,7 +642,7 @@ fn failed_commands_preserve_existing_contents_and_list_does_not_create_storage()
     fs::create_dir_all(current.parent().unwrap()).unwrap();
     let installed_file = installation.join("existing-content");
     fs::write(&installed_file, b"installed").unwrap();
-    // List ignores current state; selection commands must preserve invalid entries.
+    // Queries and selection commands must preserve invalid entries.
     fs::write(&current, b"not a link").unwrap();
     for arguments in &cases {
         let invalid = arguments.last() == Some(&"node@22.")
@@ -999,11 +999,11 @@ fn install_and_list_preserve_invalid_entries_and_current_state() {
             .env("HOME", &directory)
             .env("LOCALAPPDATA", &directory)
             .assert()
-            .success()
+            .code(1)
             .stdout(
                 "   node@2.2.2\n   node@2.2.10\n   node@2.10.0\n   node@10.0.0\n   node@22.0.0\n",
             )
-            .stderr("");
+            .stderr(predicate::str::contains("mutation lock"));
     }
     assert_eq!(fs::read(&current).unwrap(), b"invalid current state");
     fs::create_dir(root.join("installs/node/24.0.0")).unwrap();

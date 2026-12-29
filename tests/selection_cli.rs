@@ -120,6 +120,98 @@ impl Fixture {
 }
 
 #[test]
+fn effective_queries_keep_successful_rows_and_global_skips_project_errors() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.seed("24.0.0");
+    fixture.select("22.0.0");
+    let file = fixture.directory.join("verslot.toml");
+    let child = fixture.directory.join("child");
+    fs::create_dir(&child).unwrap();
+    fs::write(&file, "tools.node='latest'").unwrap();
+    fixture
+        .command()
+        .current_dir(&child)
+        .arg("current")
+        .assert()
+        .success()
+        .stdout("   node@24.0.0\n")
+        .stderr("");
+    let config = "[tools]\nnode='24'\npnpm='11'\nyarn=false\n";
+    fs::write(&file, config).unwrap();
+    fixture
+        .command()
+        .arg("current")
+        .assert()
+        .code(1)
+        .stdout("   node@24.0.0\n")
+        .stderr(predicate::str::contains("pnpm@11"))
+        .stderr(predicate::str::contains("tools.yarn"))
+        .stderr(predicate::str::contains("verslot.toml"));
+    for command in ["list", "ls"] {
+        fixture
+            .command()
+            .arg(command)
+            .assert()
+            .code(1)
+            .stdout("   node@22.0.0\n   node@24.0.0\n")
+            .stderr(predicate::str::contains("tools.yarn"))
+            .stderr(predicate::str::contains("pnpm@11").not());
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), config);
+    fs::write(&file, "[broken").unwrap();
+    for flag in ["-g", "--global"] {
+        fixture
+            .command()
+            .args(["current", flag])
+            .assert()
+            .success()
+            .stdout("   node@22.0.0\n")
+            .stderr("");
+    }
+    fixture
+        .command()
+        .arg("ls")
+        .assert()
+        .code(1)
+        .stdout("   node@22.0.0\n   node@24.0.0\n")
+        .stderr(predicate::str::contains("verslot.toml"));
+    fixture.finish();
+}
+
+#[test]
+fn missing_requests_and_unknown_tools_never_create_storage() {
+    let fixture = Fixture::new();
+    let file = fixture.directory.join("verslot.toml");
+    fs::write(&file, "tools.unknown=42").unwrap();
+    fixture.assert_current("");
+    fixture
+        .command()
+        .arg("ls")
+        .assert()
+        .success()
+        .stdout("")
+        .stderr("");
+    fs::write(&file, "tools.pnpm='11'").unwrap();
+    fixture
+        .command()
+        .arg("list")
+        .assert()
+        .success()
+        .stdout("")
+        .stderr("");
+    fixture
+        .command()
+        .arg("current")
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("pnpm@11"));
+    assert!(!fixture.root.exists());
+    fixture.finish();
+}
+
+#[test]
 fn unuse_succeeds_without_creating_missing_storage_or_current_directories() {
     let fixture = Fixture::new();
     for tool in ["node", "yarn"] {
@@ -577,9 +669,9 @@ fn unfinished_switch_blocks_queries_and_writers_but_keeps_list_available() {
             .command()
             .arg("list")
             .assert()
-            .success()
+            .code(1)
             .stdout("   node@22.0.0\n")
-            .stderr("");
+            .stderr(predicate::str::contains("unfinished switch"));
         fs::remove_file(residue).unwrap();
     }
     fixture.assert_current("   node@22.0.0\n");
