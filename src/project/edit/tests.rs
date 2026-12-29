@@ -1,5 +1,17 @@
 use super::*;
 use crate::project::tests::TestDirectory;
+use crate::storage::mutation::acquire_lock;
+
+fn edit_nearest(
+    root: &Path,
+    cwd: &Path,
+    tool: Tool,
+    value: Option<&str>,
+) -> io::Result<EditResult> {
+    fs::create_dir_all(root)?;
+    let lock = acquire_lock(&fs::canonicalize(root)?)?;
+    super::edit_nearest(&lock, cwd, tool, value)
+}
 
 #[test]
 fn removing_last_dotted_key_keeps_following_fields_at_root() {

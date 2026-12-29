@@ -70,7 +70,7 @@ pub(crate) struct VersionRequest {
 }
 
 impl VersionRequest {
-    pub(crate) fn parse_install(input: &str) -> Result<Self, String> {
+    pub(crate) fn parse_optional_version(input: &str) -> Result<Self, String> {
         let tool = match input.split_once('@') {
             Some((tool, "latest")) => tool,
             None if !input.is_empty() => input,

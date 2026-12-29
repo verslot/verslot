@@ -35,7 +35,7 @@ fn select_yarn(fixture: &Fixture) {
     fixture.seed_yarn("4.9.2");
     fixture
         .manager()
-        .args(["use", "yarn@4.9.2"])
+        .args(["use", "-g", "yarn@4.9.2"])
         .assert()
         .success();
 }
@@ -136,7 +136,11 @@ fn unselecting_the_last_tool_keeps_doctor_healthy() {
     let fixture = Fixture::new();
     select_node_with_bundles(&fixture);
     fixture.setup();
-    fixture.manager().args(["unuse", "node"]).assert().success();
+    fixture
+        .manager()
+        .args(["unuse", "-g", "node"])
+        .assert()
+        .success();
     let shims = fixture.root.join("shims");
 
     doctor(&fixture, &[&shims])

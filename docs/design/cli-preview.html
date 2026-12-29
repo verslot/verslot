@@ -181,7 +181,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Uninstalled node@16.20.2\n"
     },
     "uninstall-selected": {
-      "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is currently selected\n\n   Select another version or run \u001b[36mverslot unuse node\u001b[0m before uninstalling.\n"
+      "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is currently selected\n\n   Select another global version or run \u001b[36mverslot unuse -g node\u001b[0m before uninstalling.\n"
     },
     "unknown": {
       "stderr": "\u001b[36m⠋\u001b[0m  Downloading node@18.20.8 14.40 MB"
@@ -192,11 +192,17 @@ pre{font-size:var(--size,14px)}
     "unuse-empty": {
       "stdout": "\u001b[36m○ \u001b[0m No version selected for node\n"
     },
+    "unuse-project-empty": {
+      "stdout": "\u001b[36m○ \u001b[0m No node declaration in /work/verslot.toml\n"
+    },
     "use": {
-      "stdout": "\u001b[32m✔ \u001b[0m Selected node@16.20.2\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Set node@16 in /work/verslot.toml\n"
     },
     "use-existing": {
       "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already selected\n"
+    },
+    "use-global": {
+      "stdout": "\u001b[32m✔ \u001b[0m Selected node@16.20.2\n"
     },
     "use-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is not installed\n\n   Run \u001b[36mverslot install node@16.20.2\u001b[0m first.\n"
@@ -293,7 +299,7 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Uninstalled node@16.20.2\n"
     },
     "uninstall-selected": {
-      "stderr": "✘  node@16.20.2 is currently selected\n\n   Select another version or run verslot unuse node before uninstalling.\n"
+      "stderr": "✘  node@16.20.2 is currently selected\n\n   Select another global version or run verslot unuse -g node before uninstalling.\n"
     },
     "unknown": {
       "stderr": "⠋  Downloading node@18.20.8 14.40 MB"
@@ -304,11 +310,17 @@ pre{font-size:var(--size,14px)}
     "unuse-empty": {
       "stdout": "○  No version selected for node\n"
     },
+    "unuse-project-empty": {
+      "stdout": "○  No node declaration in /work/verslot.toml\n"
+    },
     "use": {
-      "stdout": "✔  Selected node@16.20.2\n"
+      "stdout": "✔  Set node@16 in /work/verslot.toml\n"
     },
     "use-existing": {
       "stdout": "○  node@16.20.2 is already selected\n"
+    },
+    "use-global": {
+      "stdout": "✔  Selected node@16.20.2\n"
     },
     "use-missing": {
       "stderr": "✘  node@16.20.2 is not installed\n\n   Run verslot install node@16.20.2 first.\n"
@@ -346,16 +358,18 @@ const scenes=[
 ['install-existing',null,'Already installed','install '+target,'info',target+' is already installed'],
 ['pnpm-minimum',null,'Unsupported pnpm version','install pnpm@10.12.0','err','Failed to install pnpm@10.12.0','Verslot supports pnpm 10.12.1 or later.'],
 ['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
-['use','Version selection','Select version','use '+target,'ok','Selected '+target],
-['use-existing',null,'Already selected','use '+target,'info',target+' is already selected'],
-['unuse',null,'Clear selection','unuse node','ok','Unselected node'],
-['unuse-empty',null,'Already cleared','unuse node','info','No version selected for node'],
+['use','Version selection','Set project version','use node@16','ok','Set node@16 in /work/verslot.toml'],
+['use-global',null,'Select global version','use -g '+target,'ok','Selected '+target],
+['use-existing',null,'Already selected','use -g '+target,'info',target+' is already selected'],
+['unuse-project-empty',null,'No project declaration','unuse node','info','No node declaration in /work/verslot.toml'],
+['unuse',null,'Clear global selection','unuse -g node','ok','Unselected node'],
+['unuse-empty',null,'Already cleared','unuse -g node','info','No version selected for node'],
 ['use-missing',null,'Version not installed','use '+target,'err',target+' is not installed','Run `verslot install '+target+'` first.'],
 ['list','Inventory','Installed versions','list','list'],
 ['list-empty',null,'Empty list','list','info','No tools installed yet.','Run `verslot install <tool>@<version>` to get started.'],
 ['current',null,'Current versions','current','data'],
 ['current-empty',null,'No selection','current','info','No tools selected.'],
-['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another version or run `verslot unuse node` before uninstalling.'],
+['uninstall-selected','Uninstall & run','Uninstall active version','uninstall '+target,'err',target+' is currently selected','Select another global version or run `verslot unuse -g node` before uninstalling.'],
 ['uninstall',null,'Uninstall successful','uninstall '+target,'ok','Uninstalled '+target],
 ['shim-missing',null,'No Node.js selected','node -v','err','No Node.js version selected.','Run `verslot use node@<version>` to select an installed version.'],
 ['self-update','Maintenance','Up to date','self update','info','Verslot v0.10.1 is up to date'],

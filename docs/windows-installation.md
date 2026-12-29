@@ -22,7 +22,7 @@ PowerShell PATH, preserving other entries. You can then run:
 ```powershell
 verslot --version
 verslot install node@24
-verslot use node@24
+verslot use -g node@24
 node --version
 ```
 

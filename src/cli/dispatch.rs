@@ -44,9 +44,20 @@ pub fn run() -> Result<(), String> {
             output::print_result(uninstall::uninstall(&target)?);
             Ok(())
         }
-        Command::Use { target } => {
+        Command::Use {
+            target,
+            global,
+            pin,
+        } => {
             let storage =
                 storage::Storage::from_env().map_err(|error| format!("use {target}: {error}"))?;
+            if !global {
+                let (edit, value) = std::env::current_dir()
+                    .and_then(|cwd| storage.select_project(&cwd, target, pin))
+                    .map_err(|error| format!("use {target}: {error}"))?;
+                output::print_project_edit(target.tool(), edit, Some(&value), None);
+                return Ok(());
+            }
             let (resolved, changed) = storage
                 .select_requested(&target)
                 .map_err(|error| format!("use {target}: {error}"))?;
@@ -57,9 +68,16 @@ pub fn run() -> Result<(), String> {
             });
             Ok(())
         }
-        Command::Unuse { tool } => {
+        Command::Unuse { tool, global } => {
             let storage =
                 storage::Storage::from_env().map_err(|error| format!("unuse {tool}: {error}"))?;
+            if !global {
+                let (edit, inherited) = std::env::current_dir()
+                    .and_then(|cwd| storage.unselect_project(&cwd, tool))
+                    .map_err(|error| format!("unuse {tool}: {error}"))?;
+                output::print_project_edit(tool, edit, None, inherited);
+                return Ok(());
+            }
             let changed = storage
                 .clear_selection(tool)
                 .map_err(|error| format!("unuse {tool}: {error}"))?;

@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use toml_edit::{InlineTable, Item, Table};
 
 use super::{Project, parse_declaration};
-use crate::storage::mutation::acquire_lock;
+use crate::storage::mutation::StorageLock;
 use crate::target::Tool;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -19,13 +19,11 @@ pub(crate) struct EditResult {
 /// The caller supplies the working directory and the desired declaration.
 /// Removal stops at the nearest file even when the tool is inherited.
 pub(crate) fn edit_nearest(
-    storage_root: &Path,
+    _lock: &StorageLock,
     cwd: &Path,
     tool: Tool,
     value: Option<&str>,
 ) -> io::Result<EditResult> {
-    fs::create_dir_all(storage_root)?;
-    let _lock = acquire_lock(&fs::canonicalize(storage_root)?)?;
     edit_in(cwd, cwd.ancestors(), tool, value)
 }
 

@@ -1,5 +1,6 @@
 use super::*;
 use crate::inventory::{read_installations, read_matching_installations};
+use crate::project::edit::{EditResult, edit_nearest};
 use crate::project::{Discovery, Lookup};
 use std::collections::BTreeMap;
 
@@ -21,7 +22,79 @@ pub(crate) enum Selection {
 
 pub(crate) type Selections = BTreeMap<Tool, Selection>;
 
+impl Selection {
+    pub(crate) fn resolved(self) -> io::Result<Option<(Version, Option<PathBuf>)>> {
+        match self {
+            Selection::Global(version) => version.map(|version| version.map(|v| (v, None))),
+            Selection::Invalid { path, error } => Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("{}: {error}", path.display()),
+            )),
+            Selection::Project {
+                path,
+                request,
+                version,
+            } => match version {
+                Ok(Some(version)) => Ok(Some((version, Some(path)))),
+                Ok(None) => Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("{}: no installed version matches {request}", path.display()),
+                )),
+                Err(error) => Err(io::Error::new(
+                    error.kind(),
+                    format!("{}: {request}: {error}", path.display()),
+                )),
+            },
+        }
+    }
+}
+
 impl Storage {
+    pub(crate) fn select_project(
+        &self,
+        cwd: &Path,
+        request: VersionRequest,
+        pin: bool,
+    ) -> io::Result<(EditResult, String)> {
+        match fs::symlink_metadata(self.root()) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(selection_not_installed(&request));
+            }
+            Err(error) => return Err(error),
+            Ok(_) => {}
+        }
+        let root = fs::canonicalize(self.root())?;
+        let lock = acquire_lock(&root)?;
+        let version = resolve_local(&root, Some(&lock), request, None)?
+            .ok_or_else(|| selection_not_installed(&request))?;
+        let value = if pin {
+            version.to_string()
+        } else {
+            request.requested_version()
+        };
+        let edit = edit_nearest(&lock, cwd, request.tool(), Some(&value))?;
+        Ok((edit, value))
+    }
+
+    pub(crate) fn unselect_project(
+        &self,
+        cwd: &Path,
+        tool: Tool,
+    ) -> io::Result<(EditResult, Option<Selection>)> {
+        fs::create_dir_all(self.root())?;
+        let root = fs::canonicalize(self.root())?;
+        let lock = acquire_lock(&root)?;
+        let edit = edit_nearest(&lock, cwd, tool, None)?;
+        // Resolve the newly exposed request before releasing the mutation lock.
+        let inherited = if edit.changed {
+            self.resolve_effective(cwd, &[tool], Some((root, Some(lock))), None)
+                .remove(&tool)
+        } else {
+            None
+        };
+        Ok((edit, inherited))
+    }
+
     pub(crate) fn effective_inventory(
         &self,
         cwd: &Path,
