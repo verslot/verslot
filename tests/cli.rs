@@ -209,7 +209,7 @@ fn help_version_and_argument_errors_share_the_symbol_column() {
         (vec!["--version"], 0, false, "   "),
         (vec![], 2, true, "   "),
         (vec!["invalid-command"], 2, true, "✘  "),
-        (vec!["install"], 2, true, "✘  "),
+        (vec!["install", "--invalid"], 2, true, "✘  "),
         (vec!["use", "node@22."], 2, true, "✘  "),
     ] {
         let output = verslot_command()
@@ -264,7 +264,7 @@ fn top_level_argument_errors_show_the_complete_help_command() {
 fn subcommand_argument_errors_show_the_complete_help_command() {
     for (arguments, command) in [
         (vec!["setup", "--invalid"], "setup"),
-        (vec!["install"], "install"),
+        (vec!["install", "--invalid"], "install"),
         (vec!["uninstall"], "uninstall"),
         (vec!["use"], "use"),
         (vec!["use", "node@22."], "use"),
@@ -443,11 +443,7 @@ fn missing_command_reports_usage() {
 
 #[test]
 fn target_commands_require_a_target() {
-    for (command, target) in [
-        ("install", "<TOOL[@VERSION]>"),
-        ("uninstall", "<TOOL@VERSION>"),
-        ("use", "<TOOL[@VERSION]>"),
-    ] {
+    for (command, target) in [("uninstall", "<TOOL@VERSION>"), ("use", "<TOOL[@VERSION]>")] {
         verslot_command()
             .arg(command)
             .assert()
@@ -834,7 +830,7 @@ fn each_command_provides_help() {
         "doctor",
     ] {
         let expected_usage = if command == "install" {
-            "Usage: verslot install <TOOL[@VERSION]>".to_owned()
+            "Usage: verslot install [TOOL[@VERSION]]".to_owned()
         } else if command == "use" {
             "Usage: verslot use [OPTIONS] <TOOL[@VERSION]>".to_owned()
         } else if command == "uninstall" {

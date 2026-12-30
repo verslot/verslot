@@ -785,6 +785,93 @@ fn fixed_entry_and_controlled_path_execute_selected_payload_after_switch() {
 }
 
 #[test]
+fn project_install_distinguishes_absent_and_empty_configuration() {
+    let fixture = Fixture::new();
+    let file = fixture.directory.join("verslot.toml");
+    for ancestor in fixture.directory.ancestors().skip(1) {
+        assert!(!ancestor.join("verslot.toml").try_exists().unwrap());
+    }
+    fixture
+        .command()
+        .arg("install")
+        .assert()
+        .success()
+        .stdout(predicate::str::ends_with("No verslot.toml found.\n"))
+        .stderr("");
+    assert!(!file.exists());
+    for config in ["", "# comment", "[other]", "[tools]", "tools.python='3.13'"] {
+        fs::write(&file, config).unwrap();
+        fixture
+            .command()
+            .arg("install")
+            .assert()
+            .success()
+            .stdout(predicate::str::ends_with("No tools configured.\n"))
+            .stderr("");
+        assert_eq!(fs::read_to_string(&file).unwrap(), config);
+    }
+    assert!(!fixture.root.exists());
+    fixture.finish();
+}
+
+#[test]
+fn project_install_checks_effective_requests_without_changing_selections() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.seed("24.1.0");
+    fixture.select("22.0.0");
+    fs::write(
+        fixture.directory.join("verslot.toml"),
+        "tools.node='invalid'",
+    )
+    .unwrap();
+    let child = fixture.directory.join("app");
+    fs::create_dir(&child).unwrap();
+    let file = child.join("verslot.toml");
+    for version in ["24", "24.1", "24.1.0", "latest"] {
+        let config = format!("[tools]\nnode='{version}'\npython='3.13'");
+        fs::write(&file, &config).unwrap();
+        fixture
+            .command()
+            .current_dir(&child)
+            .arg("install")
+            .assert()
+            .success()
+            .stdout(predicate::str::ends_with("All tools are installed.\n"))
+            .stderr("");
+        assert_eq!(fs::read_to_string(&file).unwrap(), config);
+    }
+    fs::write(&file, "[tools]\nnode='26'\npnpm='invalid'").unwrap();
+    fixture
+        .command()
+        .current_dir(&child)
+        .arg("install")
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("pnpm").and(predicate::str::contains("verslot.toml")));
+    let receipt = fixture.root.join("installs/node/24.1.0/.verslot-install");
+    fs::write(&receipt, "damaged").unwrap();
+    fs::write(&file, "tools.node='24'").unwrap();
+    fixture
+        .command()
+        .current_dir(&child)
+        .arg("install")
+        .assert()
+        .code(1)
+        .stdout("")
+        .stderr(predicate::str::contains("24.1.0"));
+    assert_eq!(fs::read_to_string(receipt).unwrap(), "damaged");
+    fixture
+        .command()
+        .args(["current", "-g"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("22.0.0"));
+    fixture.finish();
+}
+
+#[test]
 fn project_use_writes_local_requests_and_pins_without_changing_global() {
     let fixture = Fixture::new();
     fixture.seed("22.0.0");

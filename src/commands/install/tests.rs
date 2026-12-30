@@ -188,11 +188,85 @@ fn yarn_install_resolves_its_own_tool_and_commits_a_verified_package() {
     }
 }
 
+#[test]
+fn project_install_validates_all_requests_before_starting_installation() {
+    let fixture = Fixture::new();
+    let storage = Storage::from_source(Some(fixture.0.as_os_str())).unwrap();
+    let file = fixture.0.join("verslot.toml");
+    let config = "[tools]\nnode='24'\npnpm='11'\nyarn='invalid'";
+    fs::write(&file, config).unwrap();
+    let error = project(&fixture.0, &storage, |_| {
+        panic!("invalid configuration must not start installation")
+    })
+    .unwrap_err();
+    assert!(
+        error.contains("yarn") && error.contains("verslot.toml"),
+        "{error}"
+    );
+    assert!(!storage.root().exists());
+    assert_eq!(fs::read_to_string(file).unwrap(), config);
+}
+
+#[test]
+fn project_install_stops_on_failure_and_reuses_successes_on_retry() {
+    let fixture = Fixture::new();
+    let storage = Storage::from_source(Some(fixture.0.as_os_str())).unwrap();
+    let child = fixture.0.join("app");
+    fs::create_dir_all(child.join(".git")).unwrap();
+    let parent = fixture.0.join("verslot.toml");
+    let file = child.join("verslot.toml");
+    let inherited = "[tools]\nnode='24'\npnpm='11'\n";
+    let local = "[tools]\nnode='22'\nyarn='4.9.2'\n";
+    fs::write(&parent, inherited).unwrap();
+    fs::write(&file, local).unwrap();
+    let target = fixture.target();
+    let mut attempted = Vec::new();
+    let error = project(&child, &storage, |request| {
+        attempted.push(request.to_string());
+        install_requested_with_progress(
+            storage.root(),
+            &request,
+            &mut Progress::Silent,
+            || Ok(vec![target.version]),
+            |version, archive, progress| {
+                crate::download::tests::download_fixture(
+                    version,
+                    &archive_fixture(&target),
+                    archive,
+                    progress,
+                    false,
+                )
+            },
+            remove_operation,
+        )?;
+        Ok(())
+    })
+    .unwrap_err();
+    assert!(
+        error.contains("no remotely available version matches pnpm@11"),
+        "{error}"
+    );
+    assert_eq!(attempted, ["node@22", "pnpm@11"]);
+    validate_installation(storage.root(), &target).unwrap();
+    attempted.clear();
+    let result = project(&child, &storage, |request| {
+        attempted.push(request.to_string());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(result, None);
+    assert_eq!(attempted, ["pnpm@11", "yarn@4.9.2"]);
+    assert_eq!(fs::read_to_string(parent).unwrap(), inherited);
+    assert_eq!(fs::read_to_string(file).unwrap(), local);
+}
+
 fn install_request(input: &str) -> VersionRequest {
     use clap::Parser;
     let cli = crate::cli::Cli::try_parse_from(["verslot", "install", input]).unwrap();
     match cli.command {
-        crate::cli::Command::Install { target } => target,
+        crate::cli::Command::Install {
+            target: Some(target),
+        } => target,
         _ => panic!("expected installation request"),
     }
 }

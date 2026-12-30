@@ -91,12 +91,12 @@ pub(crate) enum Command {
         #[arg(long)]
         verbose: bool,
     },
-    /// Install a tool version.
+    /// Install missing tools from verslot.toml or a specified tool version.
     Install {
         /// Use node, pnpm or yarn with no version or @latest for the latest official release.
         /// A major or major.minor installs the newest remote match. Exact versions are also accepted.
         #[arg(value_name = "TOOL[@VERSION]", value_parser = VersionRequest::parse_optional_version)]
-        target: VersionRequest,
+        target: Option<VersionRequest>,
     },
     /// Uninstall an exact version unless globally selected. Keep project files unchanged.
     Uninstall {

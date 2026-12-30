@@ -2,7 +2,7 @@ use std::io::{self, IsTerminal};
 
 use crate::cli::{self, Command};
 use crate::commands::{CommandOutcome, doctor, install, self_update, setup, uninstall};
-use crate::terminal::output;
+use crate::terminal::{logger, output};
 use crate::{inventory, remote, shim, storage};
 
 pub fn run() -> Result<(), String> {
@@ -35,9 +35,21 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         Command::Install { target } => {
-            let (result, warnings) = install::install(&target)?;
-            output::print_result(result);
-            output::print_warnings(&warnings);
+            let install_one = |request| {
+                let (result, warnings) = install::install(&request)?;
+                output::print_result(result);
+                output::print_warnings(&warnings);
+                Ok(())
+            };
+            if let Some(request) = target {
+                return install_one(request);
+            }
+            let cwd = std::env::current_dir().map_err(|error| format!("install: {error}"))?;
+            let storage =
+                storage::Storage::from_env().map_err(|error| format!("install: {error}"))?;
+            if let Some(message) = install::project(&cwd, &storage, install_one)? {
+                logger::print_stdout(logger::Symbol::Info, message);
+            }
             Ok(())
         }
         Command::Uninstall { target } => {
