@@ -215,14 +215,19 @@ fn refresh_named_shims(
     let result = (|| {
         create_directory(root, &candidate)?;
         let executable = candidate.join(&names[0]);
-        copy_shim(source, &executable)?;
+        let link_or_copy = |from: &Path, to: &Path| match create_hard_link(from, to) {
+            Err(error) if hard_link_unavailable(&error) => copy_shim(from, to),
+            result => result,
+        };
+        // Windows cannot delete the last link to a running executable. Keep
+        // one in the new generation only when refreshing our installed shim.
+        if cfg!(windows) && previous.is_some() && source == directory.join(&names[0]) {
+            link_or_copy(source, &executable)?;
+        } else {
+            copy_shim(source, &executable)?;
+        }
         for name in &names[1..] {
-            let shim = candidate.join(name);
-            match create_hard_link(&executable, &shim) {
-                Ok(()) => {}
-                Err(error) if hard_link_unavailable(&error) => copy_shim(&executable, &shim)?,
-                Err(error) => return Err(error),
-            }
+            link_or_copy(&executable, &candidate.join(name))?;
         }
         let mut marker = File::create_new(candidate.join(RECEIPT))?;
         marker.write_all(receipt.as_bytes())?;

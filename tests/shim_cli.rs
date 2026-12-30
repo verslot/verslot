@@ -1053,6 +1053,25 @@ fn windows_new_executable_refreshes_the_manager_and_every_tool_entry() {
 
 #[cfg(windows)]
 #[test]
+fn windows_installed_manager_can_refresh_its_own_shims() {
+    let fixture = Fixture::new();
+    fixture.seed("22.0.0");
+    fixture.setup();
+    fixture.seed_yarn("1.22.22");
+    fixture
+        .shim("verslot")
+        .args(["install", "yarn@1.22.22"])
+        .assert()
+        .success()
+        .stderr("");
+    fixture.assert_shim_commands(&["verslot", "node", "npm", "npx", "yarn", "yarnpkg"]);
+    assert!(!fixture.root.join(".shims-previous").exists());
+    fixture.shim("verslot").arg("--version").assert().success();
+    fixture.finish();
+}
+
+#[cfg(windows)]
+#[test]
 fn windows_setup_warns_when_only_previous_shim_cleanup_is_blocked() {
     let fixture = Fixture::new();
     fixture.seed("22.0.0");
