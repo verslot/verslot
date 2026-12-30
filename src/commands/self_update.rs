@@ -215,8 +215,63 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
         from: current.to_owned(),
         to: target.to_owned(),
     });
-    output::print_warnings(&outcome.warnings);
+    let warnings = outcome.warnings;
+    #[cfg(windows)]
+    let warnings = {
+        let mut warnings = warnings;
+        // Keep the original warning if the helper cannot start.
+        warnings.retain(|warning| {
+            !matches!(warning, CleanupWarning::PreviousShim { .. })
+                || Command::new(&installed)
+                    .arg("__self-update-cleanup")
+                    .arg(operation)
+                    .arg(&receipt)
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .is_err()
+        });
+        warnings
+    };
+    output::print_warnings(&warnings);
     Ok(())
+}
+
+// The old manager waits for the installer. Only a separate process running
+// from the new shims can outlive both without pinning the temporary candidate.
+#[cfg(windows)]
+pub(crate) fn finish_cleanup(operation: &Path, receipt: &str) {
+    use std::time::{Duration, Instant};
+
+    let result = (|| {
+        let root = fs::canonicalize(Storage::from_env()?.root())?;
+        if operation.parent() != Some(root.join("tmp").as_path()) {
+            return Err(io::Error::other("invalid update operation path"));
+        }
+        // Let the original manager take the mutation lock and remove its lease
+        // first. A crash or a locked temporary file can leave the lease behind.
+        let lease = operation.join("active.lock");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while lease.try_exists()? && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        for delay in [50, 100, 200] {
+            std::thread::sleep(Duration::from_millis(delay));
+            if let Ok(None) = setup::retry_update_cleanup(&root, receipt) {
+                return Ok(None);
+            }
+        }
+        setup::retry_update_cleanup(&root, receipt)
+    })();
+    match result {
+        Ok(None) => {}
+        Ok(Some(warning)) => output::print_warnings(&[warning]),
+        Err(error) => output::print_warnings(&[CleanupWarning::PreviousShim {
+            path: ".shims-previous".into(),
+            error: error.to_string(),
+            code: error.raw_os_error(),
+        }]),
+    }
 }
 
 fn read_state(root: &Path, operation: &Path) -> Result<Value, String> {

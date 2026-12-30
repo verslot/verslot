@@ -384,6 +384,10 @@ pub(crate) fn validate_owned_directory(
 
 fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<CleanupWarning>> {
     let receipt = validate_owned_directory(root, directory, true)?;
+    remove_previous_shims(directory, &receipt)
+}
+
+fn remove_previous_shims(directory: &Path, receipt: &str) -> io::Result<Option<CleanupWarning>> {
     // Keep the receipt until every shim is removed so a later setup can retry.
     for name in receipt.lines().skip(2).chain([RECEIPT]) {
         let path = directory.join(name);
@@ -402,6 +406,30 @@ fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<Cl
     }
     fs::remove_dir(directory)?;
     Ok(None)
+}
+
+#[cfg(windows)]
+pub(super) fn retry_update_cleanup(
+    root: &Path,
+    expected: &str,
+) -> io::Result<Option<CleanupWarning>> {
+    let _lock = acquire_exclusive_lock(root)?;
+    let backup = root.join(".shims-previous");
+    match fs::symlink_metadata(&backup) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
+    // Never discard the recovery copy if publication was interrupted or another
+    // update replaced this generation while the helper waited.
+    crate::commands::self_update::owned_receipt(
+        root,
+        &fs::canonicalize(std::env::current_exe()?)?,
+    )?;
+    let receipt = validate_owned_directory(root, &backup, true)?;
+    if receipt != expected {
+        return Ok(None);
+    }
+    remove_previous_shims(&backup, &receipt)
 }
 
 pub(crate) fn file_digest(path: &Path) -> io::Result<String> {

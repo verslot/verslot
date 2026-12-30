@@ -16,6 +16,11 @@ pub fn run() -> Result<(), String> {
             command: cli::SelfCommand::Update,
         } => self_update::update(),
         Command::SelfUpdateComplete { operation } => self_update::complete(&operation),
+        #[cfg(windows)]
+        Command::SelfUpdateCleanup { operation, receipt } => {
+            self_update::finish_cleanup(&operation, &receipt);
+            Ok(())
+        }
         Command::Setup { no_downgrade } => {
             let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
             output::print_result(CommandOutcome::Configured(outcome.directory));

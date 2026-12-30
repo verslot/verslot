@@ -85,6 +85,12 @@ pub(crate) enum Command {
     },
     #[command(name = "__self-update", hide = true)]
     SelfUpdateComplete { operation: std::path::PathBuf },
+    #[cfg(windows)]
+    #[command(name = "__self-update-cleanup", hide = true)]
+    SelfUpdateCleanup {
+        operation: std::path::PathBuf,
+        receipt: String,
+    },
     /// Diagnose project and global selections, shims and PATH.
     Doctor {
         /// Show the project lookup chain, starting versions and sources, global selections, storage, shims and PATH matches.
