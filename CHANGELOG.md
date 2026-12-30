@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.14.0 — 2026-12-30
+
+### Features
+
+- **install** install missing project tools with no arguments (#100)
+
 ## v0.13.0 — 2026-12-29
 
 ### Breaking Changes
