@@ -64,6 +64,23 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn list_abbreviates_only_paths_under_home() {
+    let home = Path::new("/users/admin");
+    let source = "/users/admin/project/verslot.toml";
+    assert_eq!(
+        list_source(source, Some(home)),
+        Path::new("~")
+            .join("project/verslot.toml")
+            .display()
+            .to_string()
+    );
+    assert_eq!(list_source(source, None), source);
+    let other = "/users/admin2/verslot.toml";
+    assert_eq!(list_source(other, Some(home)), other);
+    assert_eq!(list_source("global", Some(home)), "global");
+}
+
+#[test]
 fn partial_queries_have_identical_diagnostics_in_both_output_modes() {
     let mut fixture = Fixture::new();
     let storage = Storage::from_source(Some(fixture.base.as_os_str())).unwrap();
@@ -73,8 +90,11 @@ fn partial_queries_have_identical_diagnostics_in_both_output_modes() {
     fs::write(fixture.root.join(".mutation.lock"), "preserved").unwrap();
     let file = fixture.base.join("verslot.toml");
     fs::write(&file, "[tools]\nnode='24'\npnpm='11'\nyarn=false").unwrap();
-    let source = output::format_path_for_display(&file);
-    let render = |list, terminal| {
+    let source = list_source(
+        &output::format_path_for_display(&file),
+        std::env::home_dir().as_deref(),
+    );
+    let render = |list, terminal: bool| {
         let (rows, selections) = if list {
             storage.effective_inventory(&fixture.base).unwrap()
         } else {
@@ -85,7 +105,7 @@ fn partial_queries_have_identical_diagnostics_in_both_output_modes() {
         };
         let mut stdout = String::new();
         let error = report(list, rows, selections, |rows, requests| {
-            stdout = output::inventory_lines(rows, requests, terminal, false);
+            stdout = output::inventory_lines(rows, requests, terminal.then_some(usize::MAX), false);
         })
         .unwrap_err();
         (stdout, error)
