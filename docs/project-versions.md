@@ -2,6 +2,24 @@
 
 Run these commands in a project directory. Only `install` downloads a release.
 
+## Set up an existing project
+
+After cloning a project, run `verslot install` to install missing tools.
+Each tool uses its nearest declaration, including declarations inherited
+from parent directories. Global selections alone do not trigger installs.
+The command leaves project files and global selections unchanged.
+
+Matching local versions satisfy even partial requests and `latest` without
+a network check. To fetch the newest matching release, specify the request
+explicitly, for example `verslot install node@24`.
+
+If no configuration or no supported tools are found, the command prints
+a message and exits successfully. Invalid effective declarations and damaged
+matches stop the command before downloads. If an installation fails, fix
+the error and rerun the command. Completed installations are reused.
+
+## Start a project
+
 ```text
 verslot install node@24
 verslot use node@24

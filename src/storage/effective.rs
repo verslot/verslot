@@ -55,6 +55,21 @@ pub(crate) struct Inspection {
 }
 
 impl Storage {
+    // Release the read lock before any installer acquires the mutation lock.
+    pub(crate) fn missing_project_requests(
+        &self,
+        requests: &[VersionRequest],
+    ) -> io::Result<Vec<VersionRequest>> {
+        let state = self.open_selection_read()?;
+        let mut missing = Vec::new();
+        for &request in requests {
+            if resolve_project(&state, request, None)?.is_none() {
+                missing.push(request);
+            }
+        }
+        Ok(missing)
+    }
+
     /// Check shadowed global links and project matches under one read lock.
     pub(crate) fn inspect_for_doctor(&self, discovery: &Discovery) -> io::Result<[Inspection; 3]> {
         let state = self.open_selection_read()?;

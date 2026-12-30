@@ -9,6 +9,7 @@ use crate::download::download_verified_archive_with_progress;
 use crate::installation::{
     extract_verified_archive, real_directory, validate_installation, validate_staging,
 };
+use crate::project::{Discovery, Lookup};
 use crate::storage::Storage;
 use crate::storage::mutation::{
     acquire_lock, allocate_operation, create_directory, remove_operation,
@@ -19,6 +20,41 @@ use crate::tools::node::NodePlatform;
 use crate::tools::pnpm;
 
 type InstallOutcome = (CommandOutcome, Vec<CleanupWarning>);
+
+pub(crate) fn project(
+    cwd: &Path,
+    storage: &Storage,
+    mut install_one: impl FnMut(VersionRequest) -> Result<(), String>,
+) -> Result<Option<&'static str>, String> {
+    let discovery = Discovery::find(cwd, &Tool::ALL, Lookup::Inspect);
+    if discovery.nearest.is_empty() {
+        let found = discovery
+            .chain
+            .iter()
+            .any(|(_, file)| matches!(file, Ok(Some(_))));
+        return Ok(Some(if found {
+            "No tools configured.\n"
+        } else {
+            "No verslot.toml found.\n"
+        }));
+    }
+    let mut requests = Vec::new();
+    for (tool, (path, declaration)) in discovery.nearest {
+        requests.push(
+            declaration.map_err(|error| format!("install: {}: {tool}: {error}", path.display()))?,
+        );
+    }
+    let missing = storage
+        .missing_project_requests(&requests)
+        .map_err(|error| format!("install: {error}"))?;
+    if missing.is_empty() {
+        return Ok(Some("All tools are installed.\n"));
+    }
+    for request in missing {
+        install_one(request)?;
+    }
+    Ok(None)
+}
 
 pub(crate) fn install(request: &VersionRequest) -> Result<InstallOutcome, String> {
     let tool = request.tool();

@@ -27,6 +27,9 @@ Yarn requires Node.js on `PATH`.
 
 ## Project versions
 
+After cloning a project, run `verslot install` to install missing tools
+declared in `verslot.toml`.
+
 `verslot use` edits the nearest `verslot.toml` or creates one in the current
 directory. Run `verslot use --pin node@24` to save an exact installed version.
 Use `verslot unuse node` to remove the nearest file’s Node.js entry.
