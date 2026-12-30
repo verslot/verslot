@@ -92,7 +92,7 @@ impl Storage {
         cwd: &Path,
         request: VersionRequest,
         pin: bool,
-    ) -> io::Result<(EditResult, String)> {
+    ) -> io::Result<(Target, bool)> {
         match fs::symlink_metadata(self.root()) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(selection_not_installed(&request));
@@ -110,7 +110,13 @@ impl Storage {
             request.requested_version()
         };
         let edit = edit_nearest(&lock, cwd, request.tool(), Some(&value))?;
-        Ok((edit, value))
+        Ok((
+            Target {
+                tool: request.tool(),
+                version,
+            },
+            edit.changed,
+        ))
     }
 
     pub(crate) fn unselect_project(

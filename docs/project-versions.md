@@ -53,7 +53,7 @@ for example `verslot install pnpm@12.2`.
 ## Edit and inherit
 
 `use` writes to the nearest file, even when the tool is inherited from a
-parent. Check the reported path before committing. To start a separate
+parent. Run `verslot ls` in a terminal to check the path before committing. To start a separate
 project under a configured parent, create an empty `verslot.toml` first.
 Home and Git directories do not stop lookup.
 

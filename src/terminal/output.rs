@@ -30,15 +30,10 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
     display
 }
 
-pub(crate) fn print_project_edit(
-    tool: Tool,
-    edit: EditResult,
-    value: Option<&str>,
-    inherited: Option<Selection>,
-) {
+pub(crate) fn print_project_removal(tool: Tool, edit: EditResult, inherited: Option<Selection>) {
     print!(
         "{}",
-        project_edit_lines(tool, edit, value, logger::stdout_color_enabled())
+        project_removal_lines(tool, edit, logger::stdout_color_enabled())
     );
     if let Some(selection) = inherited {
         match selection.resolved() {
@@ -67,7 +62,7 @@ pub(crate) fn print_project_edit(
     }
 }
 
-fn project_edit_lines(tool: Tool, edit: EditResult, value: Option<&str>, color: bool) -> String {
+fn project_removal_lines(tool: Tool, edit: EditResult, color: bool) -> String {
     let symbol = if edit.changed {
         Symbol::Success
     } else {
@@ -75,12 +70,8 @@ fn project_edit_lines(tool: Tool, edit: EditResult, value: Option<&str>, color: 
     };
     let message = match edit.path.as_deref().map(format_path_for_display) {
         None => "No verslot.toml found".to_owned(),
-        Some(path) => match (value, edit.changed) {
-            (Some(value), true) => format!("Set {tool}@{value} in {path}"),
-            (Some(value), false) => format!("{tool}@{value} is already set in {path}"),
-            (None, true) => format!("Removed {tool} from {path}"),
-            (None, false) => format!("No {tool} declaration in {path}"),
-        },
+        Some(path) if edit.changed => format!("Removed {tool} from {path}"),
+        Some(path) => format!("No {tool} declaration in {path}"),
     };
     logger::message_lines(symbol, &message, &[], &[], color)
 }
@@ -102,19 +93,27 @@ fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String 
     let (symbol, summary) = match outcome {
         Installed(target) => (Symbol::Success, format!("Installed {target}")),
         Uninstalled(target) => (Symbol::Success, format!("Uninstalled {target}")),
-        Selected(target) => (Symbol::Success, format!("Selected {target}")),
+        Selected {
+            target,
+            global,
+            changed,
+        } => {
+            let scope = if global { "global" } else { "project" };
+            let symbol = if changed {
+                Symbol::Success
+            } else {
+                Symbol::Info
+            };
+            (symbol, format!("Using {target} ({scope})"))
+        }
         Unselected(tool) => (Symbol::Success, format!("Unselected {tool}")),
         AlreadyInstalled(target) if terminal => {
             (Symbol::Info, format!("{target} is already installed"))
-        }
-        AlreadySelected(target) if terminal => {
-            (Symbol::Info, format!("{target} is already selected"))
         }
         AlreadyUnselected(tool) if terminal => {
             (Symbol::Info, format!("No version selected for {tool}"))
         }
         AlreadyInstalled(target) => (Symbol::None, format!("Already installed {target}")),
-        AlreadySelected(target) => (Symbol::None, format!("Already selected {target}")),
         AlreadyUnselected(tool) => (Symbol::None, format!("Already unselected {tool}")),
         Configured(directory) => {
             let summary = format!(
@@ -514,16 +513,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unchanged_results_and_warnings_keep_redirected_text() {
-        let result = || CommandOutcome::AlreadySelected("node@16.20.2".parse().unwrap());
-        assert_eq!(
-            result_lines(result(), true, false),
-            "○  node@16.20.2 is already selected\n"
-        );
-        assert_eq!(
-            result_lines(result(), false, false),
-            "   Already selected node@16.20.2\n"
-        );
+    fn warnings_keep_redirected_text() {
         let warning = [CleanupWarning::PreviousShim {
             path: r"C:\.shims-previous\verslot.exe".into(),
             error: "拒绝访问。 (os error 5)".into(),

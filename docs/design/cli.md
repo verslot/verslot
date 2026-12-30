@@ -20,11 +20,11 @@ after the symbol and indent continuation lines by three cells. Use the
 default foreground for the heading. Keep ordinary success feedback to one
 line. Use the tool and resolved version, such as `node@16.20.2`.
 
-For [project selection](cli-preview.html#use), show the saved request and
-the actual file path. Explain unchanged declarations and missing keys.
+For [project selection](cli-preview.html#use) and [global selection](cli-preview.html#use-global),
+show the resolved version and scope, such as `Using node@16.20.2 (project)`.
+Use the info symbol when the selection is unchanged.
 After removal, report the effective version and source or an empty selection.
 If resolution fails, keep the success message and warn on stderr.
-[Global selection](cli-preview.html#use-global) reports the exact version.
 
 For [partial success](cli-preview.html#install-warning), show what succeeded
 before describing the outstanding work. Give the known reason, OS error
