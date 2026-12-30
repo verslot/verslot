@@ -321,6 +321,57 @@ fn windows_locked_shim_failure_preserves_files_and_recovery_succeeds() {
 
 #[cfg(windows)]
 #[test]
+fn windows_self_update_cleans_backup_after_parent_exits() {
+    // Run this test binary as the old installed manager so Windows holds its
+    // image open throughout the real installer's handoff, without a download.
+    if std::env::current_exe().unwrap().ends_with("verslot.exe") {
+        let operation = fs::canonicalize("verslot/tmp/update-fixture").unwrap();
+        let lease = fs::File::open(operation.join("active.lock")).unwrap();
+        lease.lock_shared().unwrap();
+        let mut installer = Command::new(operation.join("candidate/verslot.exe"))
+            .arg("__self-update")
+            .arg(&operation)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        release_handoff(&mut installer);
+        assert!(installer.wait().unwrap().success());
+        drop(lease);
+        fs::remove_file(operation.join("active.lock")).unwrap();
+        return;
+    }
+    let fixture = Fixture::new();
+    fixture.setup();
+    let old = fixture.shim_path("verslot");
+    fs::copy(std::env::current_exe().unwrap(), &old).unwrap();
+    let digest: String = Sha256::digest(fs::read(old).unwrap())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    fs::write(
+        fixture.root.join("shims/.verslot-shims"),
+        format!("verslot-shims-v2\n{digest}\nverslot.exe\n"),
+    )
+    .unwrap();
+    Prepared::new(&fixture);
+    fixture
+        .shim("verslot")
+        .args([
+            "--exact",
+            "self_update::windows_self_update_cleans_backup_after_parent_exits",
+            "--nocapture",
+        ])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Updated Verslot"))
+        .stderr("");
+    assert!(!fixture.root.join(".shims-previous").exists());
+    fixture.shim("verslot").arg("--version").assert().success();
+    fixture.finish();
+}
+
+#[cfg(windows)]
+#[test]
 fn windows_running_old_generation_allows_update_and_defers_backup_cleanup() {
     let fixture = Fixture::new();
     fixture.seed("22.0.0");
@@ -357,6 +408,21 @@ fn windows_running_old_generation_allows_update_and_defers_backup_cleanup() {
     fixture.shim("verslot").arg("--version").assert().success();
     drop(running.stdin.take());
     assert!(running.wait().unwrap().success());
+    // A delayed helper for a different generation must leave this backup alone.
+    fixture
+        .shim("verslot")
+        .arg("__self-update-cleanup")
+        .arg(fixture.root.join("tmp/earlier-operation"))
+        .arg(fs::read_to_string(fixture.root.join("shims/.verslot-shims")).unwrap())
+        .assert()
+        .success()
+        .stderr("");
+    assert!(
+        fixture
+            .root
+            .join(".shims-previous/.verslot-shims")
+            .is_file()
+    );
     fixture.shim("verslot").arg("setup").assert().success();
     assert!(!fixture.root.join(".shims-previous").exists());
     assert!(!prepared.operation.exists());
