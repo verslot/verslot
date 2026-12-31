@@ -119,7 +119,7 @@ fn samples(color: bool) -> Value {
 
     let result = |outcome| result_lines(outcome, true, color);
     let error = |text: &str| error_lines(text, true, color);
-    let setup = |directory: &str| result(Configured(directory.into()));
+    let setup = |directory: &str, status| result(Configured(directory.into(), status));
 
     // Fix the OS message and path so this Windows example also renders on Unix.
     let warning = CleanupWarning::PreviousShim {
@@ -141,19 +141,19 @@ fn samples(color: bool) -> Value {
         },
         "install-existing": {"stdout": result(AlreadyInstalled(node))},
         "pnpm-minimum": {"stderr": error(&format!("install pnpm@10.12.0: {}", crate::tools::pnpm::unsupported_version_message()))},
-        "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims")},
-        "setup-unix": {"stdout": setup("/home/admin/.verslot/shims")},
-        "use": {"stdout": project_edit_lines(node.tool, EditResult { path: Some("/work/verslot.toml".into()), changed: true }, Some("16"), color)},
-        "use-global": {"stdout": result(Selected(node))},
-        "use-existing": {"stdout": result(AlreadySelected(node))},
-        "unuse-project-empty": {"stdout": project_edit_lines(node.tool, EditResult { path: Some("/work/verslot.toml".into()), changed: false }, None, color)},
+        "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims", PathStatus::Updated)},
+        "setup-unix": {"stdout": setup("/home/admin/.verslot/shims", PathStatus::Updated)},
+        "use": {"stdout": result(Selected { target: node, global: false, changed: true })},
+        "use-global": {"stdout": result(Selected { target: node, global: true, changed: true })},
+        "use-existing": {"stdout": result(Selected { target: node, global: true, changed: false })},
+        "unuse-project-empty": {"stdout": project_removal_lines(node.tool, EditResult { path: Some("/work/verslot.toml".into()), changed: false }, color)},
         "unuse": {"stdout": result(Unselected(node.tool))},
         "unuse-empty": {"stdout": result(AlreadyUnselected(node.tool))},
         "use-missing": {"stderr": error("use node@16.20.2: not installed: node@16.20.2")},
-        "list": {"stdout": inventory_lines(&installed, Some(&requests), true, color)},
-        "list-empty": {"stdout": inventory_lines(&[], Some(&[]), true, color)},
-        "current": {"stdout": inventory_lines(&selected, None, true, color)},
-        "current-empty": {"stdout": inventory_lines(&[], None, true, color)},
+        "list": {"stdout": inventory_lines(&installed, Some(&requests), Some(160), color)},
+        "list-empty": {"stdout": inventory_lines(&[], Some(&[]), Some(160), color)},
+        "current": {"stdout": inventory_lines(&selected, None, Some(160), color)},
+        "current-empty": {"stdout": inventory_lines(&[], None, Some(160), color)},
         "uninstall": {"stdout": result(Uninstalled(node))},
         "uninstall-selected": {"stderr": error("uninstall node@16.20.2: cannot uninstall current version: node@16.20.2")},
         "shim-missing": {"stderr": error("node: No Node.js version selected.\nRun `verslot use node@<version>` to select an installed version.")},

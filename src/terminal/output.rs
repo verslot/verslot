@@ -1,6 +1,9 @@
 use std::io::{self, IsTerminal};
 use std::path::Path;
 
+use console::{Alignment, measure_text_width, pad_str, truncate_str};
+
+use crate::commands::setup::PathStatus;
 use crate::commands::{CleanupWarning, CommandOutcome};
 use crate::inventory::Request;
 use crate::project::edit::EditResult;
@@ -28,15 +31,10 @@ pub(crate) fn format_path_for_display(path: &Path) -> String {
     display
 }
 
-pub(crate) fn print_project_edit(
-    tool: Tool,
-    edit: EditResult,
-    value: Option<&str>,
-    inherited: Option<Selection>,
-) {
+pub(crate) fn print_project_removal(tool: Tool, edit: EditResult, inherited: Option<Selection>) {
     print!(
         "{}",
-        project_edit_lines(tool, edit, value, logger::stdout_color_enabled())
+        project_removal_lines(tool, edit, logger::stdout_color_enabled())
     );
     if let Some(selection) = inherited {
         match selection.resolved() {
@@ -65,7 +63,7 @@ pub(crate) fn print_project_edit(
     }
 }
 
-fn project_edit_lines(tool: Tool, edit: EditResult, value: Option<&str>, color: bool) -> String {
+fn project_removal_lines(tool: Tool, edit: EditResult, color: bool) -> String {
     let symbol = if edit.changed {
         Symbol::Success
     } else {
@@ -73,12 +71,8 @@ fn project_edit_lines(tool: Tool, edit: EditResult, value: Option<&str>, color: 
     };
     let message = match edit.path.as_deref().map(format_path_for_display) {
         None => "No verslot.toml found".to_owned(),
-        Some(path) => match (value, edit.changed) {
-            (Some(value), true) => format!("Set {tool}@{value} in {path}"),
-            (Some(value), false) => format!("{tool}@{value} is already set in {path}"),
-            (None, true) => format!("Removed {tool} from {path}"),
-            (None, false) => format!("No {tool} declaration in {path}"),
-        },
+        Some(path) if edit.changed => format!("Removed {tool} from {path}"),
+        Some(path) => format!("No {tool} declaration in {path}"),
     };
     logger::message_lines(symbol, &message, &[], &[], color)
 }
@@ -100,30 +94,46 @@ fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String 
     let (symbol, summary) = match outcome {
         Installed(target) => (Symbol::Success, format!("Installed {target}")),
         Uninstalled(target) => (Symbol::Success, format!("Uninstalled {target}")),
-        Selected(target) => (Symbol::Success, format!("Selected {target}")),
+        Selected {
+            target,
+            global,
+            changed,
+        } => {
+            let scope = if global { "global" } else { "project" };
+            let symbol = if changed {
+                Symbol::Success
+            } else {
+                Symbol::Info
+            };
+            (symbol, format!("Using {target} ({scope})"))
+        }
         Unselected(tool) => (Symbol::Success, format!("Unselected {tool}")),
         AlreadyInstalled(target) if terminal => {
             (Symbol::Info, format!("{target} is already installed"))
-        }
-        AlreadySelected(target) if terminal => {
-            (Symbol::Info, format!("{target} is already selected"))
         }
         AlreadyUnselected(tool) if terminal => {
             (Symbol::Info, format!("No version selected for {tool}"))
         }
         AlreadyInstalled(target) => (Symbol::None, format!("Already installed {target}")),
-        AlreadySelected(target) => (Symbol::None, format!("Already selected {target}")),
         AlreadyUnselected(tool) => (Symbol::None, format!("Already unselected {tool}")),
-        Configured(directory) => {
+        Configured(directory, status) => {
             let summary = format!(
                 "Configured shims at {}",
                 format_path_for_display(&directory)
             );
-            let hint = "Put this directory first on PATH, then open a new terminal.";
-            if terminal {
+            let hint = match status {
+                #[cfg(any(unix, test))]
+                PathStatus::Manual => "Put this directory first on PATH, then open a new terminal.",
+                PathStatus::Updated => "Updated your user PATH. Restart your terminal to apply it.",
+                PathStatus::Unchanged => "",
+            };
+            if hint.is_empty() {
+                (Symbol::Success, summary)
+            } else if terminal {
                 return logger::message_lines(Symbol::Success, &summary, &[], &[hint], color);
+            } else {
+                (Symbol::Success, format!("{summary}\n{hint}"))
             }
-            (Symbol::Success, format!("{summary}\n{hint}"))
         }
         NoUpdate { current, latest } if !terminal => (
             Symbol::Success,
@@ -215,23 +225,27 @@ fn warning_lines(warnings: &[CleanupWarning], terminal: bool, color: bool) -> St
 }
 
 pub(crate) fn print_inventory(rows: &[Target], selections: Option<&[Request]>) {
-    let terminal = io::stdout().is_terminal();
+    let columns = io::stdout().is_terminal().then(|| {
+        console::Term::stdout()
+            .size_checked()
+            .map_or(usize::MAX, |(_, width)| usize::from(width))
+    });
     print!(
         "{}",
-        inventory_lines(rows, selections, terminal, logger::stdout_color_enabled())
+        inventory_lines(rows, selections, columns, logger::stdout_color_enabled())
     );
 }
 
 pub(crate) fn inventory_lines(
     rows: &[Target],
     selections: Option<&[Request]>,
-    terminal: bool,
+    columns: Option<usize>,
     color: bool,
 ) -> String {
-    if !terminal {
+    let Some(columns) = columns else {
         let records: String = rows.iter().map(|target| format!("{target}\n")).collect();
         return logger::format_lines(Symbol::None, &records, false);
-    }
+    };
     if rows.is_empty() && selections.is_none_or(<[Request]>::is_empty) {
         if selections.is_none() {
             return logger::message_lines(Symbol::Info, "No tools selected.", &[], &[], color);
@@ -247,12 +261,22 @@ pub(crate) fn inventory_lines(
     }
     logger::format_lines(
         Symbol::None,
-        &inventory_table(rows, selections, color),
+        &inventory_table(
+            rows,
+            selections,
+            color,
+            columns.saturating_sub(logger::SYMBOL_WIDTH + 1),
+        ),
         color,
     )
 }
 
-fn inventory_table(rows: &[Target], selections: Option<&[Request]>, color: bool) -> String {
+fn inventory_table(
+    rows: &[Target],
+    selections: Option<&[Request]>,
+    color: bool,
+    width: usize,
+) -> String {
     let requests = selections.unwrap_or_default();
     let mut lines: Vec<_> = rows
         .iter()
@@ -271,22 +295,47 @@ fn inventory_table(rows: &[Target], selections: Option<&[Request]>, color: bool)
         ));
     }
     lines.sort_by_key(|line| line.0);
-    let version_width = lines
+    let mut version_width = lines
         .iter()
         .map(|line| line.1.len())
         .max()
         .unwrap_or_default()
         .max("Version".len());
-    let source_width = requests
+    let mut source_width = requests
         .iter()
-        .map(|r| r.source.chars().count())
+        .map(|r| measure_text_width(&r.source))
         .max()
         .unwrap_or_default()
         .max("Source".len());
+    let mut requested_width = requests
+        .iter()
+        .map(|r| r.requested.len())
+        .max()
+        .unwrap_or_default()
+        .max("Requested".len());
+    let mut gap = "    ";
     let header = if selections.is_some() {
+        // Prefer shortening paths over losing version information.
+        if width < "Tool".len() + version_width + "Source".len() + requested_width + 3 * gap.len() {
+            gap = " ";
+        }
+        let available = width.saturating_sub("Tool".len() + 3 * gap.len());
+        source_width = source_width
+            .min(available.saturating_sub(version_width + requested_width))
+            .max(1);
+        let remaining = available.saturating_sub(source_width).max(2);
+        while version_width + requested_width > remaining {
+            if version_width > requested_width {
+                version_width -= 1;
+            } else {
+                requested_width -= 1;
+            }
+        }
         format!(
-            "Tool    {:<version_width$}    {:<source_width$}    Requested",
-            "Version", "Source"
+            "Tool{gap}{:<version_width$}{gap}{:<source_width$}{gap}{}",
+            truncate_str("Version", version_width, "…"),
+            truncate_str("Source", source_width, "…"),
+            truncate_str("Requested", requested_width, "…")
         )
     } else {
         "Tool    Version".to_owned()
@@ -295,16 +344,18 @@ fn inventory_table(rows: &[Target], selections: Option<&[Request]>, color: bool)
     output.push('\n');
     for (tool, version, request) in lines {
         output.push_str(&Style::Cyan.paint(&tool.to_string(), color));
-        output.push_str("    ");
+        output.push_str(gap);
+        let version = truncate_str(&version, version_width, "…");
         if let Some(request) = request {
             output.push_str(&Style::Green.paint(
                 &format!("{version:<version_width$}"),
                 color && request.version.is_some(),
             ));
-            output.push_str(&format!(
-                "    {:<source_width$}    {}",
-                request.source, request.requested
-            ));
+            let source = truncate_str(&request.source, source_width, "…");
+            output.push_str(gap);
+            output.push_str(&pad_str(&source, source_width, Alignment::Left, None));
+            output.push_str(gap);
+            output.push_str(&truncate_str(&request.requested, requested_width, "…"));
         } else {
             output.push_str(&Style::Green.paint(&version, color && selections.is_none()));
         }
@@ -471,16 +522,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unchanged_results_and_warnings_keep_redirected_text() {
-        let result = || CommandOutcome::AlreadySelected("node@16.20.2".parse().unwrap());
-        assert_eq!(
-            result_lines(result(), true, false),
-            "○  node@16.20.2 is already selected\n"
-        );
-        assert_eq!(
-            result_lines(result(), false, false),
-            "   Already selected node@16.20.2\n"
-        );
+    fn warnings_keep_redirected_text() {
         let warning = [CleanupWarning::PreviousShim {
             path: r"C:\.shims-previous\verslot.exe".into(),
             error: "拒绝访问。 (os error 5)".into(),
@@ -565,7 +607,7 @@ mod tests {
 
     #[test]
     fn setup_separates_the_path_hint_only_on_terminals() {
-        let setup = || CommandOutcome::Configured("shims".into());
+        let setup = || CommandOutcome::Configured("shims".into(), PathStatus::Manual);
         let hint = "   Put this directory first on PATH, then open a new terminal.\n";
         assert_eq!(
             result_lines(setup(), true, false),
@@ -690,7 +732,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            inventory_table(&rows, Some(&requests), false),
+            inventory_table(&rows, Some(&requests), false, 160),
             concat!(
                 "Tool    Version         Source           Requested\n",
                 "node    18.18.0\n",
@@ -699,40 +741,66 @@ mod tests {
             )
         );
         assert_eq!(
-            inventory_lines(&rows, Some(&requests), false, true),
+            inventory_lines(&rows, Some(&requests), None, true),
             "   node@18.18.0\n   node@24.20.10\n"
         );
-        assert!(inventory_lines(&[], Some(&requests[1..]), true, false).contains("11 (missing)"));
-        assert_eq!(inventory_lines(&[], Some(&requests[1..]), false, false), "");
+        assert!(
+            inventory_lines(&[], Some(&requests[1..]), Some(160), false).contains("11 (missing)")
+        );
+        assert_eq!(inventory_lines(&[], Some(&requests[1..]), None, false), "");
+    }
+
+    #[test]
+    fn list_aligns_requested_after_wide_and_truncated_paths() {
+        let node: Target = "node@18.18.0".parse().unwrap();
+        let requests = [Request {
+            tool: node.tool,
+            version: Some(node.version),
+            source: r"D:\repo\原始派点提醒\ant-design-pro-react-v4\verslot.toml".into(),
+            requested: "18".into(),
+        }];
+        for columns in [120, 55, 36, 25] {
+            let output = inventory_lines(&[node], Some(&requests), Some(columns), false);
+            let (header, row) = output.trim_end().split_once('\n').unwrap();
+            assert_eq!(
+                measure_text_width(&header[..header.rfind(' ').unwrap() + 1]),
+                measure_text_width(row.strip_suffix("18").unwrap())
+            );
+            assert!(measure_text_width(header) <= columns);
+            assert_eq!(row.contains('…'), columns < 120);
+            if columns == 120 {
+                assert!(row.contains(&requests[0].source));
+            }
+        }
     }
 
     #[test]
     fn empty_terminal_list_offers_installation_guidance() {
         assert_eq!(
-            inventory_lines(&[], Some(&[]), true, false),
+            inventory_lines(&[], Some(&[]), Some(160), false),
             "○  No tools installed yet.\n\n   Run verslot install <tool>@<version> to get started.\n"
         );
         assert_eq!(
-            inventory_lines(&[], Some(&[]), true, true),
+            inventory_lines(&[], Some(&[]), Some(160), true),
             "\x1b[36m○ \x1b[0m No tools installed yet.\n\n   Run \x1b[36mverslot install <tool>@<version>\x1b[0m to get started.\n"
         );
-        assert_eq!(inventory_lines(&[], Some(&[]), false, true), "");
+        assert_eq!(inventory_lines(&[], Some(&[]), None, true), "");
     }
 
     #[test]
     fn current_omits_status_and_colors_selected_versions() {
         let target: Target = "node@22.0.0".parse().unwrap();
         assert_eq!(
-            inventory_lines(&[], None, true, false),
+            inventory_lines(&[], None, Some(160), false),
             "○  No tools selected.\n"
         );
-        assert_eq!(inventory_lines(&[], None, false, false), "");
+        assert_eq!(inventory_lines(&[], None, None, false), "");
         assert_eq!(
-            inventory_table(&[target], None, false),
+            inventory_table(&[target], None, false, 160),
             "Tool    Version\nnode    22.0.0\n"
         );
         assert_eq!(
-            inventory_table(&[target], None, true),
+            inventory_table(&[target], None, true, 160),
             concat!(
                 "\x1b[3;35mTool    Version\x1b[0m\n",
                 "\x1b[36mnode\x1b[0m    \x1b[32m22.0.0\x1b[0m\n",
@@ -753,13 +821,14 @@ mod tests {
                 requested: "4.9.2".into(),
             }]),
             true,
+            160,
         );
         assert!(output.contains("\x1b[36mnode\x1b[0m    4.9.2\n"));
         assert!(
             output.contains("\x1b[36myarn\x1b[0m    \x1b[32m4.9.2  \x1b[0m    global    4.9.2")
         );
         assert_eq!(
-            inventory_lines(&[node, yarn], None, false, true),
+            inventory_lines(&[node, yarn], None, None, true),
             "   node@4.9.2\n   yarn@4.9.2\n"
         );
     }

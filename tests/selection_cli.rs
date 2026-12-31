@@ -91,7 +91,7 @@ impl Fixture {
             .args(["use", "-g", &format!("node@{version}")])
             .assert()
             .success()
-            .stdout(format!("✔  Selected node@{version}\n"))
+            .stdout(format!("✔  Using node@{version} (global)\n"))
             .stderr("");
     }
 
@@ -286,7 +286,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
         .args(["use", "-g", "node@18"])
         .assert()
         .success()
-        .stdout("✔  Selected node@18.10.0\n")
+        .stdout("✔  Using node@18.10.0 (global)\n")
         .stderr("");
     fixture.assert_current("   node@18.10.0\n");
     fixture
@@ -294,7 +294,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
         .args(["use", "-g", "node@1"])
         .assert()
         .success()
-        .stdout("✔  Selected node@1.20.0\n")
+        .stdout("✔  Using node@1.20.0 (global)\n")
         .stderr("");
     fixture.assert_current("   node@1.20.0\n");
     fixture.seed("18.11.0");
@@ -303,7 +303,7 @@ fn partial_use_selects_the_numerically_latest_installed_major_version() {
         .args(["use", "-g", "node@18"])
         .assert()
         .success()
-        .stdout("✔  Selected node@18.11.0\n")
+        .stdout("✔  Using node@18.11.0 (global)\n")
         .stderr("");
     fixture.assert_current("   node@18.11.0\n");
     fixture.finish();
@@ -320,7 +320,7 @@ fn partial_use_matches_minor_components_and_exact_versions() {
         .args(["use", "-g", "node@18.1"])
         .assert()
         .success()
-        .stdout("✔  Selected node@18.1.10\n")
+        .stdout("✔  Using node@18.1.10 (global)\n")
         .stderr("");
     fixture.assert_current("   node@18.1.10\n");
     fixture.select("18.1.1");
@@ -396,7 +396,7 @@ fn partial_use_ignores_corrupt_installations_outside_the_requested_series() {
         .args(["use", "-g", "node@18.1"])
         .assert()
         .success()
-        .stdout("✔  Selected node@18.1.10\n")
+        .stdout("✔  Using node@18.1.10 (global)\n")
         .stderr("");
     fixture.assert_current("   node@18.1.10\n");
     fixture.finish();
@@ -512,7 +512,7 @@ fn selecting_same_version_does_not_replace_current_link() {
             .args(["use", "-g", request])
             .assert()
             .success()
-            .stdout("   Already selected node@22.0.0\n")
+            .stdout("○  Using node@22.0.0 (global)\n")
             .stderr("");
     }
     #[cfg(unix)]
@@ -902,7 +902,13 @@ fn project_use_writes_local_requests_and_pins_without_changing_global() {
         (vec!["use", "node@latest"], "latest"),
         (vec!["use", "node", "--pin"], "24.1.10"),
     ] {
-        fixture.command().args(&args).assert().success().stderr("");
+        fixture
+            .command()
+            .args(&args)
+            .assert()
+            .success()
+            .stdout("✔  Using node@24.1.10 (project)\n")
+            .stderr("");
         assert_eq!(
             fs::read_to_string(&file).unwrap(),
             format!("[tools]\nnode = \"{value}\"\n")
@@ -912,7 +918,7 @@ fn project_use_writes_local_requests_and_pins_without_changing_global() {
             .args(&args)
             .assert()
             .success()
-            .stdout(predicate::str::contains("already set"));
+            .stdout("○  Using node@24.1.10 (project)\n");
     }
     fixture
         .command()
@@ -941,12 +947,7 @@ fn nearest_edit_stops_before_inherited_declarations_and_warns_after_removal() {
         .stdout(predicate::str::contains("No node declaration"));
     run(["use", "node@24"])
         .success()
-        .stdout(predicate::str::contains(
-            PathBuf::from("app")
-                .join("verslot.toml")
-                .display()
-                .to_string(),
-        ));
+        .stdout("✔  Using node@24.0.0 (project)\n");
     assert_eq!(
         fs::read_to_string(&file).unwrap(),
         "[tools]\nyarn=false # keep\nnode = \"24\"\n"

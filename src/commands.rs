@@ -13,13 +13,22 @@ pub(crate) enum CommandOutcome {
     Installed(Target),
     AlreadyInstalled(Target),
     Uninstalled(Target),
-    Selected(Target),
-    AlreadySelected(Target),
+    Selected {
+        target: Target,
+        global: bool,
+        changed: bool,
+    },
     Unselected(Tool),
     AlreadyUnselected(Tool),
-    Configured(PathBuf),
-    NoUpdate { current: String, latest: String },
-    Updated { from: String, to: String },
+    Configured(PathBuf, setup::PathStatus),
+    NoUpdate {
+        current: String,
+        latest: String,
+    },
+    Updated {
+        from: String,
+        to: String,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq)]

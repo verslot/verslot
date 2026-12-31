@@ -21,9 +21,27 @@ pub fn run() -> Result<(), String> {
             self_update::finish_cleanup(&operation, &receipt);
             Ok(())
         }
-        Command::Setup { no_downgrade } => {
+        Command::Setup {
+            no_downgrade,
+            no_path,
+        } => {
             let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
-            output::print_result(CommandOutcome::Configured(outcome.directory));
+            let status = setup::configure_path(&outcome.directory, no_path).map_err(|error| {
+                format!("setup: shims configured, but could not configure user PATH: {error}")
+            })?;
+            // The standalone installer also supports older releases that don't manage PATH.
+            if cfg!(windows) && no_downgrade && !no_path {
+                println!(
+                    "{}",
+                    if status == setup::PathStatus::Updated {
+                        "path=updated"
+                    } else {
+                        "path=unchanged"
+                    }
+                );
+            } else {
+                output::print_result(CommandOutcome::Configured(outcome.directory, status));
+            }
             output::print_warnings(&outcome.warnings);
             Ok(())
         }
@@ -68,20 +86,16 @@ pub fn run() -> Result<(), String> {
         } => {
             let storage =
                 storage::Storage::from_env().map_err(|error| format!("use {target}: {error}"))?;
-            if !global {
-                let (edit, value) = std::env::current_dir()
-                    .and_then(|cwd| storage.select_project(&cwd, target, pin))
-                    .map_err(|error| format!("use {target}: {error}"))?;
-                output::print_project_edit(target.tool(), edit, Some(&value), None);
-                return Ok(());
-            }
-            let (resolved, changed) = storage
-                .select_requested(&target)
-                .map_err(|error| format!("use {target}: {error}"))?;
-            output::print_result(if changed {
-                CommandOutcome::Selected(resolved)
+            let (resolved, changed) = if global {
+                storage.select_requested(&target)
             } else {
-                CommandOutcome::AlreadySelected(resolved)
+                std::env::current_dir().and_then(|cwd| storage.select_project(&cwd, target, pin))
+            }
+            .map_err(|error| format!("use {target}: {error}"))?;
+            output::print_result(CommandOutcome::Selected {
+                target: resolved,
+                global,
+                changed,
             });
             Ok(())
         }
@@ -92,7 +106,7 @@ pub fn run() -> Result<(), String> {
                 let (edit, inherited) = std::env::current_dir()
                     .and_then(|cwd| storage.unselect_project(&cwd, tool))
                     .map_err(|error| format!("unuse {tool}: {error}"))?;
-                output::print_project_edit(tool, edit, None, inherited);
+                output::print_project_removal(tool, edit, inherited);
                 return Ok(());
             }
             let changed = storage

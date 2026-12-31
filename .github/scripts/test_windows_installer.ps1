@@ -63,8 +63,14 @@ function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing
 }
 function Invoke-VerslotExecutable($Executable, $Arguments) {
     $script:Invocations.Add($Arguments)
-    if ($script:Native) { return & $script:NativeInvoke $Executable $Arguments }
+    if ($script:Native) {
+        # Keep the real user's registry out of the subprocess. The fallback
+        # writes to the in-memory registry fixture in this PowerShell process.
+        if ($Arguments -eq 'setup --no-downgrade') { $Arguments += ' --no-path' }
+        return & $script:NativeInvoke $Executable $Arguments
+    }
     if ($Arguments -eq 'setup --no-downgrade' -and $script:SetupFailure) { throw 'fixture setup failure' }
+    if ($Arguments -eq 'setup --no-downgrade') { return $script:SetupResult }
     if ($Arguments -eq '--version') { return "verslot $script:Version" }
     return 'fixture success'
 }
@@ -93,6 +99,7 @@ function Reset-Fixture {
     $script:Invocations = New-Object 'Collections.Generic.List[string]'
     $script:DownloadFailure = $false
     $script:SetupFailure = $false
+    $script:SetupResult = 'Configured shims at fixture'
     $script:Native = $false
     $script:Version = '1.2.3'
     $script:ReleaseName = "verslot-v$script:Version-x86_64-pc-windows-msvc.zip"
@@ -165,7 +172,20 @@ try {
         Assert-Equal $failed $true
         Assert-Equal $ProgressPreference 'Continue'
     }
-    Test-Case 'complete offline installation configures both PATH scopes' {
+    Test-Case 'modern setup handles user PATH and the installer only refreshes this session' {
+        function Open-VerslotUserEnvironment { throw 'duplicate user PATH access' }
+        $sessionPath = $env:Path
+        $shims = Join-Path $env:LOCALAPPDATA 'verslot\shims'
+        foreach ($result in @('path=updated', 'path=unchanged')) {
+            $script:SetupResult = $result
+            $env:Path = $sessionPath
+            $messages = Install-Verslot 6>&1
+            Assert-Equal (($messages -join "`n").Contains('Added Verslot to PATH.')) ($result -eq 'path=updated')
+            Assert-Equal $env:Path "$shims;$sessionPath"
+        }
+        Assert-Equal ($script:Invocations -join ',') '--version,setup --no-downgrade,--version,--help,--version,setup --no-downgrade,--version,--help'
+    }
+    Test-Case 'legacy setup falls back to the installer for user PATH' {
         $script:Environment.Value = '%USERPROFILE%\bin;C:\other'
         $sessionPath = 'C:\session-only;' + $env:Path
         $env:Path = $sessionPath
@@ -194,15 +214,15 @@ try {
         $equivalent = $shims.ToUpperInvariant().Replace('\', '/') + '/'
         $script:Environment.Value = "C:\before;$equivalent;%LOCALAPPDATA%\verslot\shims;C:\after"
         $script:Environment.Kind = [Microsoft.Win32.RegistryValueKind]::String
-        Set-VerslotPath $shims
+        Assert-Equal (Set-VerslotUserPath $shims) $true
         Assert-Equal $script:Environment.Value "$shims;C:\before;C:\after"
         Assert-Equal $script:Environment.Kind ([Microsoft.Win32.RegistryValueKind]::String)
-        Set-VerslotPath $shims
+        Assert-Equal (Set-VerslotUserPath $shims) $false
         Assert-Equal $script:Environment.Writes 1
         Assert-Equal $script:Notifications 1
         foreach ($value in @($null, '')) {
             $script:Environment.Value = $value
-            Set-VerslotPath $shims
+            Assert-Equal (Set-VerslotUserPath $shims) $true
             Assert-Equal $script:Environment.Value $shims
         }
     }

@@ -163,10 +163,10 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[32m✔ \u001b[0m Updated Verslot to \u001b[36mv0.10.1\u001b[0m\n"
     },
     "setup": {
-      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Updated your user PATH. Restart your terminal to apply it.\n"
     },
     "setup-unix": {
-      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Configured shims at /home/admin/.verslot/shims\n\n   Updated your user PATH. Restart your terminal to apply it.\n"
     },
     "shadow": {
       "stdout": "\u001b[31m✘ \u001b[0m PATH resolves node outside Verslot\n   \u001b[90mFound     C:\\Program Files\\nodejs\\node.exe\u001b[0m\n   \u001b[90mExpected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\u001b[0m\n\n   Move this directory to the front of PATH:\n   \u001b[90mC:\\Users\\admin\\AppData\\Local\\verslot\\shims\u001b[0m\n   Check the extension order in PATHEXT.\n   Run \u001b[36mverslot doctor\u001b[0m again to verify the change.\n"
@@ -196,13 +196,13 @@ pre{font-size:var(--size,14px)}
       "stdout": "\u001b[36m○ \u001b[0m No node declaration in /work/verslot.toml\n"
     },
     "use": {
-      "stdout": "\u001b[32m✔ \u001b[0m Set node@16 in /work/verslot.toml\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Using node@16.20.2 (project)\n"
     },
     "use-existing": {
-      "stdout": "\u001b[36m○ \u001b[0m node@16.20.2 is already selected\n"
+      "stdout": "\u001b[36m○ \u001b[0m Using node@16.20.2 (global)\n"
     },
     "use-global": {
-      "stdout": "\u001b[32m✔ \u001b[0m Selected node@16.20.2\n"
+      "stdout": "\u001b[32m✔ \u001b[0m Using node@16.20.2 (global)\n"
     },
     "use-missing": {
       "stderr": "\u001b[31m✘ \u001b[0m node@16.20.2 is not installed\n\n   Run \u001b[36mverslot install node@16.20.2\u001b[0m first.\n"
@@ -281,10 +281,10 @@ pre{font-size:var(--size,14px)}
       "stdout": "✔  Updated Verslot to v0.10.1\n"
     },
     "setup": {
-      "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "✔  Configured shims at C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n\n   Updated your user PATH. Restart your terminal to apply it.\n"
     },
     "setup-unix": {
-      "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n\n   Put this directory first on PATH, then open a new terminal.\n"
+      "stdout": "✔  Configured shims at /home/admin/.verslot/shims\n\n   Updated your user PATH. Restart your terminal to apply it.\n"
     },
     "shadow": {
       "stdout": "✘  PATH resolves node outside Verslot\n   Found     C:\\Program Files\\nodejs\\node.exe\n   Expected  C:\\Users\\admin\\AppData\\Local\\verslot\\shims\\node.exe\n\n   Move this directory to the front of PATH:\n   C:\\Users\\admin\\AppData\\Local\\verslot\\shims\n   Check the extension order in PATHEXT.\n   Run verslot doctor again to verify the change.\n"
@@ -314,13 +314,13 @@ pre{font-size:var(--size,14px)}
       "stdout": "○  No node declaration in /work/verslot.toml\n"
     },
     "use": {
-      "stdout": "✔  Set node@16 in /work/verslot.toml\n"
+      "stdout": "✔  Using node@16.20.2 (project)\n"
     },
     "use-existing": {
-      "stdout": "○  node@16.20.2 is already selected\n"
+      "stdout": "○  Using node@16.20.2 (global)\n"
     },
     "use-global": {
-      "stdout": "✔  Selected node@16.20.2\n"
+      "stdout": "✔  Using node@16.20.2 (global)\n"
     },
     "use-missing": {
       "stderr": "✘  node@16.20.2 is not installed\n\n   Run verslot install node@16.20.2 first.\n"
@@ -357,10 +357,10 @@ const scenes=[
 ['install',null,'Install successful','install '+target,'ok',installed],
 ['install-existing',null,'Already installed','install '+target,'info',target+' is already installed'],
 ['pnpm-minimum',null,'Unsupported pnpm version','install pnpm@10.12.0','err','Failed to install pnpm@10.12.0','Verslot supports pnpm 10.12.1 or later.'],
-['setup',null,'Set up shims','setup','ok','','Put this directory first on PATH, then open a new terminal.'],
-['use','Version selection','Set project version','use node@16','ok','Set node@16 in /work/verslot.toml'],
-['use-global',null,'Select global version','use -g '+target,'ok','Selected '+target],
-['use-existing',null,'Already selected','use -g '+target,'info',target+' is already selected'],
+['setup',null,'Set up shims','setup','ok','','Updated your user PATH. Restart your terminal to apply it.'],
+['use','Version selection','Set project version','use node@16','ok','Using '+target+' (project)'],
+['use-global',null,'Select global version','use -g '+target,'ok','Using '+target+' (global)'],
+['use-existing',null,'Already selected','use -g '+target,'info','Using '+target+' (global)'],
 ['unuse-project-empty',null,'No project declaration','unuse node','info','No node declaration in /work/verslot.toml'],
 ['unuse',null,'Clear global selection','unuse -g node','ok','Unselected node'],
 ['unuse-empty',null,'Already cleared','unuse -g node','info','No version selected for node'],

@@ -16,8 +16,9 @@ SHA-256 file, verifies the archive, and runs the downloaded executable's
 `%LOCALAPPDATA%\verslot\shims\verslot.exe`. Temporary download files are
 removed; you do not need to keep another copy of the executable.
 
-It adds `%LOCALAPPDATA%\verslot\shims` to your user PATH and current
-PowerShell PATH, preserving other entries. You can then run:
+`setup` adds `%LOCALAPPDATA%\verslot\shims` to your user PATH. The installer
+also updates the current PowerShell session and handles user PATH for older
+releases. Both preserve other entries. You can then run:
 
 ```powershell
 verslot --version
@@ -74,8 +75,10 @@ Download the Windows ZIP and its `.sha256` file from
 [GitHub Releases](https://github.com/verslot/verslot/releases). Compare
 `Get-FileHash <archive> -Algorithm SHA256` with the matching checksum,
 extract the ZIP, and run `.\verslot.exe setup` from the extracted directory.
-Put `%LOCALAPPDATA%\verslot\shims` first in your user PATH and open a new
-terminal. Once the installed command works, the extracted copy can be removed.
+On Windows, `setup` uses Windows PowerShell to put
+`%LOCALAPPDATA%\verslot\shims` first in your user PATH. Restart your terminal
+if PATH changed. Use `setup --no-path` to manage PATH yourself.
+Once the installed command works, the extracted copy can be removed.
 
 ## Manual removal
 

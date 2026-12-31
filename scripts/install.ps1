@@ -90,6 +90,7 @@
         }
     }
 
+    # BEGIN shared PATH functions for verslot setup
     function Add-VerslotPath([string]$Path, [string]$Directory) {
         if (!$Path) { return $Directory }
         $expected = $Directory.Replace('/', '\').TrimEnd('\')
@@ -127,7 +128,8 @@ namespace VerslotInstaller {
         }
     }
 
-    function Set-VerslotPath([string]$Directory) {
+    function Set-VerslotUserPath([string]$Directory) {
+        if ($Directory.Contains(';')) { throw 'The installation path cannot contain a semicolon because it must be added to PATH.' }
         $key = Open-VerslotUserEnvironment
         $changed = $false
         try {
@@ -143,12 +145,10 @@ namespace VerslotInstaller {
         } finally {
             $key.Dispose()
         }
-        $env:Path = Add-VerslotPath $env:Path $Directory
-        if ($changed) {
-            Write-Host '   Added Verslot to PATH.'
-            Send-VerslotEnvironmentChange
-        }
+        if ($changed) { Send-VerslotEnvironmentChange }
+        return $changed
     }
+    # END shared PATH functions for verslot setup
 
     function Show-VerslotConflicts([string]$Directory) {
         $command = Get-Command verslot -ErrorAction SilentlyContinue
@@ -209,7 +209,7 @@ namespace VerslotInstaller {
             $executable = Join-Path $work 'verslot.exe'
             $version = Invoke-VerslotExecutable $executable '--version'
             if ($version -cne "verslot $($release.Version)") { throw 'Downloaded executable version does not match the release.' }
-            $null = Invoke-VerslotExecutable $executable 'setup --no-downgrade'
+            $setup = Invoke-VerslotExecutable $executable 'setup --no-downgrade'
             $installed = Join-Path $directory 'verslot.exe'
             $version = Invoke-VerslotExecutable $installed '--version'
             if ($version -cnotmatch '\Averslot (?<Version>((0|[1-9][0-9]*)\.){2}(0|[1-9][0-9]*))\z') {
@@ -217,7 +217,14 @@ namespace VerslotInstaller {
             }
             $installedVersion = $Matches.Version
             $null = Invoke-VerslotExecutable $installed '--help'
-            Set-VerslotPath $directory
+            # Older releases only configured shims and returned a human-readable summary.
+            $changed = switch -CaseSensitive ($setup) {
+                'path=updated' { $true }
+                'path=unchanged' { $false }
+                default { Set-VerslotUserPath $directory }
+            }
+            $env:Path = Add-VerslotPath $env:Path $directory
+            if ($changed) { Write-Host '   Added Verslot to PATH.' }
             Show-VerslotConflicts $directory
             Write-Host (Format-VerslotStatus "Verslot $installedVersion is ready" ($ansi -and ![Console]::IsOutputRedirected))
         } catch {

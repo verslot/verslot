@@ -99,7 +99,7 @@ fn report(
             requests.push(Request {
                 tool,
                 version,
-                source,
+                source: list_source(&source, std::env::home_dir().as_deref()),
                 requested,
             });
         } else if let Some(version) = version {
@@ -114,6 +114,15 @@ fn report(
     } else {
         Err(errors.join("\n"))
     }
+}
+
+fn list_source(source: &str, home: Option<&Path>) -> String {
+    if let Some(home) = home.filter(|path| path.parent().is_some())
+        && let Ok(relative) = Path::new(source).strip_prefix(home)
+    {
+        return Path::new("~").join(relative).display().to_string();
+    }
+    source.to_owned()
 }
 
 #[cfg(test)]

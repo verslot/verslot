@@ -20,6 +20,41 @@ const RECEIPT: &str = ".verslot-shims";
 const LEGACY_RECEIPT_VERSION: &str = "verslot-shims-v1";
 const RECEIPT_VERSION: &str = "verslot-shims-v2";
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum PathStatus {
+    #[cfg(any(unix, test))]
+    Manual,
+    Updated,
+    Unchanged,
+}
+
+#[cfg(windows)]
+mod windows_path;
+
+#[cfg(any(unix, test))]
+mod shell_path;
+
+pub(crate) fn configure_path(_directory: &Path, skip: bool) -> io::Result<PathStatus> {
+    if skip {
+        return Ok(PathStatus::Unchanged);
+    }
+    #[cfg(windows)]
+    {
+        Ok(if windows_path::prepend(_directory)? {
+            PathStatus::Updated
+        } else {
+            PathStatus::Unchanged
+        })
+    }
+
+    #[cfg(unix)]
+    shell_path::configure(
+        &PathBuf::from(std::env::var_os("HOME").ok_or_else(|| io::Error::other("missing HOME"))?),
+        std::env::var_os("SHELL").as_deref().map(Path::new),
+        std::env::var_os("ZDOTDIR").as_deref().map(Path::new),
+    )
+}
+
 #[derive(Debug)]
 pub(crate) struct SetupOutcome {
     pub(crate) directory: PathBuf,
@@ -215,14 +250,19 @@ fn refresh_named_shims(
     let result = (|| {
         create_directory(root, &candidate)?;
         let executable = candidate.join(&names[0]);
-        copy_shim(source, &executable)?;
+        let link_or_copy = |from: &Path, to: &Path| match create_hard_link(from, to) {
+            Err(error) if hard_link_unavailable(&error) => copy_shim(from, to),
+            result => result,
+        };
+        // Windows cannot delete the last link to a running executable. Keep
+        // one in the new generation only when refreshing our installed shim.
+        if cfg!(windows) && previous.is_some() && source == directory.join(&names[0]) {
+            link_or_copy(source, &executable)?;
+        } else {
+            copy_shim(source, &executable)?;
+        }
         for name in &names[1..] {
-            let shim = candidate.join(name);
-            match create_hard_link(&executable, &shim) {
-                Ok(()) => {}
-                Err(error) if hard_link_unavailable(&error) => copy_shim(&executable, &shim)?,
-                Err(error) => return Err(error),
-            }
+            link_or_copy(&executable, &candidate.join(name))?;
         }
         let mut marker = File::create_new(candidate.join(RECEIPT))?;
         marker.write_all(receipt.as_bytes())?;

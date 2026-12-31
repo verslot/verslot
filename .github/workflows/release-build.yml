@@ -203,7 +203,7 @@ jobs:
             $env:HOME = $isolated
             $shim = Join-Path $isolated '.verslot/shims/verslot'
           }
-          & $binary setup
+          & $binary setup --no-path
           if ($LASTEXITCODE -ne 0) { throw 'Isolated setup failed' }
           $shimVersion = & $shim --version
           if ($LASTEXITCODE -ne 0 -or "$shimVersion".Trim() -cne "verslot $env:VERSION") { throw 'Shim reports the wrong version' }

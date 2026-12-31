@@ -30,6 +30,7 @@ fn main() {
         .unwrap_or("")
     {
         "--version" => println!("v{version}"),
+        "-NoProfile" => println!("{}", std::env::var("VERSLOT_FIXTURE_PATH_RESULT").unwrap()),
         "yarn-env" => println!("ignore_path={};corepack_check={}",
             std::env::var("YARN_IGNORE_PATH").unwrap_or_else(|_| "<unset>".to_owned()),
             std::env::var("SKIP_YARN_COREPACK_CHECK").unwrap()),

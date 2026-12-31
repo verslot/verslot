@@ -145,7 +145,12 @@ fn setup_synchronizes_pnpm_only_after_explicit_setup_and_preserves_ownership() {
     fs::write(fixture.shim_path("pnpm"), b"owned by the user").unwrap();
     let previous = fs::read(&receipt).unwrap();
     fixture.seed_pnpm("12.26.0");
-    fixture.manager().arg("setup").assert().code(1).stdout("");
+    fixture
+        .manager()
+        .args(["setup", "--no-path"])
+        .assert()
+        .code(1)
+        .stdout("");
     assert_eq!(
         fs::read(fixture.shim_path("pnpm")).unwrap(),
         b"owned by the user"
