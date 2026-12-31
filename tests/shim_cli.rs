@@ -219,11 +219,34 @@ impl Fixture {
 }
 
 #[test]
+#[cfg(windows)]
+fn bootstrap_checks_path_even_when_retaining_an_equal_installation() {
+    let fixture = Fixture::new();
+    let powershell = fixture
+        .directory
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    fs::create_dir_all(powershell.parent().unwrap()).unwrap();
+    write_node_fixture(&powershell);
+    for (result, expected) in [("True", "path=updated\n"), ("False", "path=unchanged\n")] {
+        fixture
+            .manager()
+            .env("SystemRoot", &fixture.directory)
+            .env("VERSLOT_FIXTURE_PATH_RESULT", result)
+            .args(["setup", "--no-downgrade"])
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+    fixture.finish();
+}
+
+#[test]
 fn bootstrap_setup_keeps_an_equal_owned_generation_and_preserves_user_state() {
     let fixture = Fixture::new();
     fixture
         .manager()
-        .args(["setup", "--no-downgrade"])
+        .args(["setup", "--no-downgrade", "--no-path"])
         .assert()
         .success();
     fixture.assert_shim_commands(&["verslot"]);
@@ -234,7 +257,7 @@ fn bootstrap_setup_keeps_an_equal_owned_generation_and_preserves_user_state() {
 
     fixture
         .manager()
-        .args(["setup", "--no-downgrade"])
+        .args(["setup", "--no-downgrade", "--no-path"])
         .assert()
         .success();
     fixture.assert_shim_commands(&["verslot"]);
@@ -261,7 +284,7 @@ fn bootstrap_setup_obeys_the_mutation_lock_and_rejects_unknown_files() {
     lock.try_lock().unwrap();
     fixture
         .manager()
-        .args(["setup", "--no-downgrade"])
+        .args(["setup", "--no-downgrade", "--no-path"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("busy"));
@@ -270,7 +293,7 @@ fn bootstrap_setup_obeys_the_mutation_lock_and_rejects_unknown_files() {
     fs::write(&unknown, "preserve me").unwrap();
     fixture
         .manager()
-        .args(["setup", "--no-downgrade"])
+        .args(["setup", "--no-downgrade", "--no-path"])
         .assert()
         .failure()
         .stderr(predicates::str::contains("unknown entry"));

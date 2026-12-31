@@ -161,7 +161,7 @@ fn prepared_update_refreshes_hard_link_and_copy_layouts_and_preserves_user_state
         let receipt = fs::read(fixture.root.join("shims/.verslot-shims")).unwrap();
         fixture
             .manager()
-            .args(["setup", "--no-downgrade"])
+            .args(["setup", "--no-downgrade", "--no-path"])
             .assert()
             .success();
         assert_eq!(

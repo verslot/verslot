@@ -26,11 +26,22 @@ pub fn run() -> Result<(), String> {
             no_path,
         } => {
             let outcome = setup::setup(no_downgrade).map_err(|error| format!("setup: {error}"))?;
-            let status = setup::configure_path(&outcome.directory, no_path || no_downgrade)
-                .map_err(|error| {
-                    format!("setup: shims configured, but could not configure user PATH: {error}")
-                })?;
-            output::print_result(CommandOutcome::Configured(outcome.directory, status));
+            let status = setup::configure_path(&outcome.directory, no_path).map_err(|error| {
+                format!("setup: shims configured, but could not configure user PATH: {error}")
+            })?;
+            // The standalone installer also supports older releases that don't manage PATH.
+            if cfg!(windows) && no_downgrade && !no_path {
+                println!(
+                    "{}",
+                    if status == setup::PathStatus::Updated {
+                        "path=updated"
+                    } else {
+                        "path=unchanged"
+                    }
+                );
+            } else {
+                output::print_result(CommandOutcome::Configured(outcome.directory, status));
+            }
             output::print_warnings(&outcome.warnings);
             Ok(())
         }
