@@ -20,6 +20,41 @@ const RECEIPT: &str = ".verslot-shims";
 const LEGACY_RECEIPT_VERSION: &str = "verslot-shims-v1";
 const RECEIPT_VERSION: &str = "verslot-shims-v2";
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum PathStatus {
+    #[cfg(any(unix, test))]
+    Manual,
+    Updated,
+    Unchanged,
+}
+
+#[cfg(windows)]
+mod windows_path;
+
+#[cfg(any(unix, test))]
+mod shell_path;
+
+pub(crate) fn configure_path(_directory: &Path, skip: bool) -> io::Result<PathStatus> {
+    if skip {
+        return Ok(PathStatus::Unchanged);
+    }
+    #[cfg(windows)]
+    {
+        Ok(if windows_path::prepend(_directory)? {
+            PathStatus::Updated
+        } else {
+            PathStatus::Unchanged
+        })
+    }
+
+    #[cfg(unix)]
+    shell_path::configure(
+        &PathBuf::from(std::env::var_os("HOME").ok_or_else(|| io::Error::other("missing HOME"))?),
+        std::env::var_os("SHELL").as_deref().map(Path::new),
+        std::env::var_os("ZDOTDIR").as_deref().map(Path::new),
+    )
+}
+
 #[derive(Debug)]
 pub(crate) struct SetupOutcome {
     pub(crate) directory: PathBuf,

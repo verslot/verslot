@@ -119,7 +119,7 @@ fn samples(color: bool) -> Value {
 
     let result = |outcome| result_lines(outcome, true, color);
     let error = |text: &str| error_lines(text, true, color);
-    let setup = |directory: &str| result(Configured(directory.into()));
+    let setup = |directory: &str, status| result(Configured(directory.into(), status));
 
     // Fix the OS message and path so this Windows example also renders on Unix.
     let warning = CleanupWarning::PreviousShim {
@@ -141,8 +141,8 @@ fn samples(color: bool) -> Value {
         },
         "install-existing": {"stdout": result(AlreadyInstalled(node))},
         "pnpm-minimum": {"stderr": error(&format!("install pnpm@10.12.0: {}", crate::tools::pnpm::unsupported_version_message()))},
-        "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims")},
-        "setup-unix": {"stdout": setup("/home/admin/.verslot/shims")},
+        "setup": {"stdout": setup(r"C:\Users\admin\AppData\Local\verslot\shims", PathStatus::Updated)},
+        "setup-unix": {"stdout": setup("/home/admin/.verslot/shims", PathStatus::Updated)},
         "use": {"stdout": result(Selected { target: node, global: false, changed: true })},
         "use-global": {"stdout": result(Selected { target: node, global: true, changed: true })},
         "use-existing": {"stdout": result(Selected { target: node, global: true, changed: false })},

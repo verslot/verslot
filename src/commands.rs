@@ -20,7 +20,7 @@ pub(crate) enum CommandOutcome {
     },
     Unselected(Tool),
     AlreadyUnselected(Tool),
-    Configured(PathBuf),
+    Configured(PathBuf, setup::PathStatus),
     NoUpdate {
         current: String,
         latest: String,

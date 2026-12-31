@@ -90,6 +90,7 @@
         }
     }
 
+    # BEGIN shared PATH functions for verslot setup
     function Add-VerslotPath([string]$Path, [string]$Directory) {
         if (!$Path) { return $Directory }
         $expected = $Directory.Replace('/', '\').TrimEnd('\')
@@ -127,7 +128,8 @@ namespace VerslotInstaller {
         }
     }
 
-    function Set-VerslotPath([string]$Directory) {
+    function Set-VerslotUserPath([string]$Directory) {
+        if ($Directory.Contains(';')) { throw 'The installation path cannot contain a semicolon because it must be added to PATH.' }
         $key = Open-VerslotUserEnvironment
         $changed = $false
         try {
@@ -143,11 +145,15 @@ namespace VerslotInstaller {
         } finally {
             $key.Dispose()
         }
+        if ($changed) { Send-VerslotEnvironmentChange }
+        return $changed
+    }
+    # END shared PATH functions for verslot setup
+
+    function Set-VerslotPath([string]$Directory) {
+        $changed = Set-VerslotUserPath $Directory
         $env:Path = Add-VerslotPath $env:Path $Directory
-        if ($changed) {
-            Write-Host '   Added Verslot to PATH.'
-            Send-VerslotEnvironmentChange
-        }
+        if ($changed) { Write-Host '   Added Verslot to PATH.' }
     }
 
     function Show-VerslotConflicts([string]$Directory) {

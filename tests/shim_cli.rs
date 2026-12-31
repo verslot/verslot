@@ -86,7 +86,11 @@ impl Fixture {
     }
 
     fn setup(&self) {
-        self.manager().arg("setup").assert().success().stderr("");
+        self.manager()
+            .args(["setup", "--no-path"])
+            .assert()
+            .success()
+            .stderr("");
     }
 
     fn assert_shim_commands(&self, commands: &[&str]) {
@@ -320,7 +324,7 @@ fn setup_preserves_published_shims_when_an_installed_version_is_corrupt() {
     fs::create_dir(fixture.root.join("installs/node/24.0.0")).unwrap();
     fixture
         .manager()
-        .arg("setup")
+        .args(["setup", "--no-path"])
         .assert()
         .code(1)
         .stdout("")
@@ -613,25 +617,62 @@ fn one_path_exposes_manager_and_selected_node_without_cargo_path() {
             env!("CARGO_PKG_VERSION")
         ))
         .stderr("");
-    fixture.manager().arg("setup").assert().success();
+    fixture
+        .manager()
+        .args(["setup", "--no-path"])
+        .assert()
+        .success();
+    fixture.finish();
+}
+
+#[cfg(unix)]
+#[test]
+fn setup_configures_the_selected_shell_only_and_preserves_linked_files() {
+    let fixture = Fixture::new();
+    let run = |shell: &str| {
+        let mut command = fixture.manager();
+        command
+            .arg("setup")
+            .env("SHELL", shell)
+            .env_remove("ZDOTDIR");
+        command
+    };
+    let manual = "Put this directory first on PATH";
+    let rc = fixture.directory.join(".zshrc");
+    run("/bin/zsh").arg("--no-path").assert().success();
+    run("/bin/fish")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(manual));
+    assert!(!rc.exists());
+    run("/bin/zsh")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Updated your user PATH"));
+    let original = fs::read(&rc).unwrap();
+    std::os::unix::fs::symlink(&rc, fixture.directory.join(".bashrc")).unwrap();
+    run("/bin/bash")
+        .assert()
+        .success()
+        .stdout(predicates::str::contains(manual));
+    assert_eq!(fs::read(&rc).unwrap(), original);
+    assert!(!fixture.directory.join(".bash_profile").exists());
     fixture.finish();
 }
 
 #[cfg(windows)]
 #[test]
-fn windows_setup_prints_a_normal_path_and_instructions_on_separate_lines() {
+fn windows_setup_without_path_prints_only_the_shim_directory() {
     let fixture = Fixture::new();
     let directory = fixture.root.join("shims");
     let extended = directory.to_str().unwrap();
     let expected = extended.strip_prefix(r"\\?\").unwrap();
     fixture
         .manager()
-        .arg("setup")
+        .args(["setup", "--no-path"])
         .assert()
         .success()
-        .stdout(format!(
-            "✔  Configured shims at {expected}\n   Put this directory first on PATH, then open a new terminal.\n"
-        ))
+        .stdout(format!("✔  Configured shims at {expected}\n"))
         .stderr("");
     fixture.finish();
 }
@@ -1043,7 +1084,11 @@ fn windows_new_executable_refreshes_the_manager_and_every_tool_entry() {
     upgraded.extend_from_slice(b"shim upgrade fixture");
     let source = fixture.directory.join(executable_name("upgraded-verslot"));
     fs::write(&source, &upgraded).unwrap();
-    fixture.command(&source).arg("setup").assert().success();
+    fixture
+        .command(&source)
+        .args(["setup", "--no-path"])
+        .assert()
+        .success();
     for name in ["verslot", "node", "npm", "npx"] {
         assert_eq!(fs::read(fixture.shim_path(name)).unwrap(), upgraded);
     }
@@ -1093,7 +1138,7 @@ fn windows_setup_warns_when_only_previous_shim_cleanup_is_blocked() {
     for _ in 0..2 {
         fixture
             .manager()
-            .arg("setup")
+            .args(["setup", "--no-path"])
             .assert()
             .success()
             .stdout(predicates::str::contains("Configured shims at"))
@@ -1112,7 +1157,7 @@ fn windows_setup_warns_when_only_previous_shim_cleanup_is_blocked() {
         .success();
     fixture
         .manager()
-        .arg("setup")
+        .args(["setup", "--no-path"])
         .assert()
         .code(1)
         .stdout("")
@@ -1146,7 +1191,7 @@ fn windows_setup_preserves_a_locked_entry_then_succeeds_after_release() {
         .unwrap();
     fixture
         .manager()
-        .arg("setup")
+        .args(["setup", "--no-path"])
         .assert()
         .code(1)
         .stdout("")
@@ -1155,7 +1200,11 @@ fn windows_setup_preserves_a_locked_entry_then_succeeds_after_release() {
         ));
     drop(lock);
     assert_eq!(fs::read(&path).unwrap(), original);
-    fixture.manager().arg("setup").assert().success();
+    fixture
+        .manager()
+        .args(["setup", "--no-path"])
+        .assert()
+        .success();
     fixture.finish();
 }
 

@@ -72,7 +72,13 @@ pub(crate) struct Cli {
 #[derive(Debug, Subcommand)]
 pub(crate) enum Command {
     /// Create or refresh the unified command entry points.
+    ///
+    /// Configure the Windows user PATH or Bash and Zsh startup files.
+    /// Other shells receive manual PATH instructions.
     Setup {
+        /// Leave PATH and shell startup files unchanged.
+        #[arg(long)]
+        no_path: bool,
         /// Preserve an equal or newer owned installation during bootstrap.
         #[arg(long, hide = true)]
         no_downgrade: bool,

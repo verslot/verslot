@@ -152,7 +152,11 @@ fn prepared_update_refreshes_hard_link_and_copy_layouts_and_preserves_user_state
             .assert()
             .success()
             .stdout("v22.0.0\n");
-        fixture.shim("verslot").arg("setup").assert().success();
+        fixture
+            .shim("verslot")
+            .args(["setup", "--no-path"])
+            .assert()
+            .success();
         assert!(!prepared.operation.exists());
         let receipt = fs::read(fixture.root.join("shims/.verslot-shims")).unwrap();
         fixture
@@ -423,7 +427,11 @@ fn windows_running_old_generation_allows_update_and_defers_backup_cleanup() {
             .join(".shims-previous/.verslot-shims")
             .is_file()
     );
-    fixture.shim("verslot").arg("setup").assert().success();
+    fixture
+        .shim("verslot")
+        .args(["setup", "--no-path"])
+        .assert()
+        .success();
     assert!(!fixture.root.join(".shims-previous").exists());
     assert!(!prepared.operation.exists());
     fixture.finish();

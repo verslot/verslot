@@ -163,6 +163,77 @@ fn installing_more_versions_keeps_the_existing_shim_generation() {
 }
 
 #[test]
+fn bash_setup_preserves_existing_login_profile_and_is_repeatable() {
+    let fixture = Fixture::new();
+    let home = &fixture.root;
+    let bash = Some(Path::new("/bin/bash"));
+    let rc = home.join(".bashrc");
+    let profile = home.join(".profile");
+    fs::write(&rc, "# user config").unwrap();
+    fs::write(&profile, "# login\n").unwrap();
+    assert_eq!(
+        shell_path::configure(home, bash, None).unwrap(),
+        PathStatus::Updated
+    );
+    let contents = fs::read_to_string(&rc).unwrap();
+    assert!(contents.starts_with("# user config\n# Verslot\n"));
+    assert!(contents.contains("$HOME/.verslot/shims"));
+    assert_eq!(
+        fs::read_to_string(&profile).unwrap(),
+        contents.replace("# user config", "# login")
+    );
+    assert!(!home.join(".bash_profile").exists());
+    assert_eq!(
+        shell_path::configure(home, bash, None).unwrap(),
+        PathStatus::Unchanged
+    );
+    assert_eq!(fs::read_to_string(&rc).unwrap(), contents);
+    fixture.finish();
+}
+
+#[test]
+fn zsh_setup_respects_zdotdir_and_existing_exports() {
+    let fixture = Fixture::new();
+    let home = &fixture.root;
+    let zsh = Some(Path::new("/usr/local/bin/zsh"));
+    let dir = home.join(".config/zsh");
+    assert_eq!(
+        shell_path::configure(home, zsh, Some(&dir)).unwrap(),
+        PathStatus::Updated
+    );
+    assert!(dir.join(".zshrc").is_file());
+    let rc = home.join(".zshrc");
+    assert!(!rc.exists());
+    fs::write(&rc, "export PATH=\"$HOME/.verslot/shims:$PATH\"\n").unwrap();
+    assert_eq!(
+        shell_path::configure(home, zsh, None).unwrap(),
+        PathStatus::Unchanged
+    );
+    fixture.finish();
+}
+
+#[test]
+fn shell_setup_leaves_unsupported_shells_and_nonregular_files_alone() {
+    let fixture = Fixture::new();
+    let home = &fixture.root;
+    for shell in [None, Some(Path::new("/bin/fish"))] {
+        assert_eq!(
+            shell_path::configure(home, shell, None).unwrap(),
+            PathStatus::Manual
+        );
+    }
+    assert!(!home.join(".zshrc").exists());
+    fs::create_dir(home.join(".bash_login")).unwrap();
+    assert_eq!(
+        shell_path::configure(home, Some(Path::new("bash")), None).unwrap(),
+        PathStatus::Manual
+    );
+    assert!(!home.join(".bashrc").exists());
+    assert!(!home.join(".bash_profile").exists());
+    fixture.finish();
+}
+
+#[test]
 fn setup_repeats_and_refreshes_the_complete_owned_generation() {
     let fixture = Fixture::new();
     let directory = fixture.setup().unwrap();

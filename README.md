@@ -12,7 +12,9 @@ irm https://github.com/verslot/verslot/releases/latest/download/install.ps1 | ie
 
 On macOS or Linux, download the matching archive and `.sha256` file from
 [GitHub Releases](https://github.com/verslot/verslot/releases), verify the checksum,
-extract the archive and run `./verslot setup`. Prepend `$HOME/.verslot/shims` to `PATH`.
+extract the archive and run `./verslot setup`. Restart your terminal after
+setup configures Bash or Zsh. For other shells, prepend `$HOME/.verslot/shims`
+to `PATH`. Use `--no-path` to leave your shell configuration unchanged.
 
 ## Quick start
 

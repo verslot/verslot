@@ -3,6 +3,7 @@ use std::path::Path;
 
 use console::{Alignment, measure_text_width, pad_str, truncate_str};
 
+use crate::commands::setup::PathStatus;
 use crate::commands::{CleanupWarning, CommandOutcome};
 use crate::inventory::Request;
 use crate::project::edit::EditResult;
@@ -115,16 +116,24 @@ fn result_lines(outcome: CommandOutcome, terminal: bool, color: bool) -> String 
         }
         AlreadyInstalled(target) => (Symbol::None, format!("Already installed {target}")),
         AlreadyUnselected(tool) => (Symbol::None, format!("Already unselected {tool}")),
-        Configured(directory) => {
+        Configured(directory, status) => {
             let summary = format!(
                 "Configured shims at {}",
                 format_path_for_display(&directory)
             );
-            let hint = "Put this directory first on PATH, then open a new terminal.";
-            if terminal {
+            let hint = match status {
+                #[cfg(any(unix, test))]
+                PathStatus::Manual => "Put this directory first on PATH, then open a new terminal.",
+                PathStatus::Updated => "Updated your user PATH. Restart your terminal to apply it.",
+                PathStatus::Unchanged => "",
+            };
+            if hint.is_empty() {
+                (Symbol::Success, summary)
+            } else if terminal {
                 return logger::message_lines(Symbol::Success, &summary, &[], &[hint], color);
+            } else {
+                (Symbol::Success, format!("{summary}\n{hint}"))
             }
-            (Symbol::Success, format!("{summary}\n{hint}"))
         }
         NoUpdate { current, latest } if !terminal => (
             Symbol::Success,
@@ -598,7 +607,7 @@ mod tests {
 
     #[test]
     fn setup_separates_the_path_hint_only_on_terminals() {
-        let setup = || CommandOutcome::Configured("shims".into());
+        let setup = || CommandOutcome::Configured("shims".into(), PathStatus::Manual);
         let hint = "   Put this directory first on PATH, then open a new terminal.\n";
         assert_eq!(
             result_lines(setup(), true, false),
