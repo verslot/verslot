@@ -30,14 +30,23 @@ fn update_installed() -> Result<(), String> {
     let root = fs::canonicalize(storage.root()).map_err(|_| MANUAL_UPGRADE.to_owned())?;
     let source = fs::canonicalize(std::env::current_exe().map_err(|error| error.to_string())?)
         .map_err(|error| error.to_string())?;
+    update_installed_at(&root, &source, &download::download_agent())
+}
+
+fn update_installed_at(root: &Path, source: &Path, agent: &ureq::Agent) -> Result<(), String> {
     // Reject links and external copies before creating locks or downloading anything.
-    owned_receipt(&root, &source).map_err(|error| format!("{MANUAL_UPGRADE}: {error}"))?;
-    let lock = acquire_exclusive_lock(&root).map_err(|error| error.to_string())?;
-    let receipt = owned_receipt(&root, &source).map_err(|error| error.to_string())?;
+    owned_receipt(root, source).map_err(|error| format!("{MANUAL_UPGRADE}: {error}"))?;
+    let lock = acquire_exclusive_lock(root).map_err(|error| error.to_string())?;
+    let receipt = owned_receipt(root, source).map_err(|error| error.to_string())?;
+    let mut warnings = cleanup_pending(root).map_err(|error| error.to_string())?;
+    warnings.extend(
+        setup::cleanup_previous_shims(root, &root.join(".shims-previous"))
+            .map_err(|error| error.to_string())?,
+    );
+    output::print_warnings(&warnings);
     let target = release::current_target()?;
     let current = env!("CARGO_PKG_VERSION");
-    let agent = download::download_agent();
-    let release = match release::latest(&agent, current, target)? {
+    let release = match release::latest(agent, current, target)? {
         release::Selection::Current(latest) => {
             output::print_result(CommandOutcome::NoUpdate {
                 current: current.to_owned(),
@@ -51,8 +60,7 @@ fn update_installed() -> Result<(), String> {
         logger::Symbol::None,
         &format!("Verslot v{current} -> v{}\n", release.version),
     );
-    output::print_warnings(&cleanup_pending(&root).map_err(|error| error.to_string())?);
-    let operation = allocate_operation(&root).map_err(|error| error.to_string())?;
+    let operation = allocate_operation(root).map_err(|error| error.to_string())?;
     let preparation = (|| {
         write_new(&operation.join(MARKER), MARKER_CONTENT.as_bytes())?;
         let lease = OpenOptions::new()
@@ -61,7 +69,7 @@ fn update_installed() -> Result<(), String> {
             .create_new(true)
             .open(operation.join("active.lock"))?;
         lease.try_lock_shared().map_err(io::Error::other)?;
-        release::prepare(&agent, &release, &root, &operation).map_err(io::Error::other)?;
+        release::prepare(agent, &release, root, &operation).map_err(io::Error::other)?;
         let executable = candidate_executable(&operation);
         let state = json!({
             "format": 1,
@@ -76,11 +84,11 @@ fn update_installed() -> Result<(), String> {
     })();
     let (lease, executable) = match preparation {
         Ok(prepared) => prepared,
-        Err(error) => return Err(preparation_error(&root, &operation, error)),
+        Err(error) => return Err(preparation_error(root, &operation, error)),
     };
     let mut command = Command::new(&executable);
     command.arg("__self-update").arg(&operation);
-    let status = wait_for_installer(&root, &operation, lock, lease, &mut command)?;
+    let status = wait_for_installer(root, &operation, lock, lease, &mut command)?;
     if !status.success() {
         output::print_error(&format!(
             "self update: installation did not complete ({status}); see the recovery diagnostic above"
@@ -219,22 +227,32 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
     #[cfg(windows)]
     let warnings = {
         let mut warnings = warnings;
-        // Keep the original warning if the helper cannot start.
-        warnings.retain(|warning| {
-            !matches!(warning, CleanupWarning::PreviousShim { .. })
-                || Command::new(&installed)
-                    .arg("__self-update-cleanup")
-                    .arg(operation)
-                    .arg(&receipt)
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .spawn()
-                    .is_err()
-        });
+        let mut command = Command::new(&installed);
+        command
+            .arg("__self-update-cleanup")
+            .arg(operation)
+            .arg(&receipt);
+        defer_cleanup(&mut warnings, &mut command);
         warnings
     };
     output::print_warnings(&warnings);
     Ok(())
+}
+
+#[cfg(windows)]
+fn defer_cleanup(warnings: &mut Vec<CleanupWarning>, command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+
+    // The helper can outlive the caller's prompt and redirected streams.
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(0x08000000); // CREATE_NO_WINDOW
+    // Keep the foreground warning if the helper cannot start.
+    warnings.retain(|warning| {
+        !matches!(warning, CleanupWarning::PreviousShim { .. }) || command.spawn().is_err()
+    });
 }
 
 // The old manager waits for the installer. Only a separate process running
@@ -243,7 +261,9 @@ fn complete_prepared(operation: &Path) -> Result<(), String> {
 pub(crate) fn finish_cleanup(operation: &Path, receipt: &str) {
     use std::time::{Duration, Instant};
 
-    let result = (|| {
+    // The retained backup is the pending-cleanup record. Never report from this
+    // background process, even when invoked directly or validation fails.
+    let _ = (|| {
         let root = fs::canonicalize(Storage::from_env()?.root())?;
         if operation.parent() != Some(root.join("tmp").as_path()) {
             return Err(io::Error::other("invalid update operation path"));
@@ -263,15 +283,6 @@ pub(crate) fn finish_cleanup(operation: &Path, receipt: &str) {
         }
         setup::retry_update_cleanup(&root, receipt)
     })();
-    match result {
-        Ok(None) => {}
-        Ok(Some(warning)) => output::print_warnings(&[warning]),
-        Err(error) => output::print_warnings(&[CleanupWarning::PreviousShim {
-            path: ".shims-previous".into(),
-            error: error.to_string(),
-            code: error.raw_os_error(),
-        }]),
-    }
 }
 
 fn read_state(root: &Path, operation: &Path) -> Result<Value, String> {

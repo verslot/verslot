@@ -369,6 +369,11 @@ fn windows_self_update_cleans_backup_after_parent_exits() {
         .success()
         .stdout(predicates::str::contains("Updated Verslot"))
         .stderr("");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while fixture.root.join(".shims-previous").exists() {
+        assert!(Instant::now() < deadline, "backup cleanup never completed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(!fixture.root.join(".shims-previous").exists());
     fixture.shim("verslot").arg("--version").assert().success();
     fixture.finish();
@@ -402,7 +407,11 @@ fn windows_running_old_generation_allows_update_and_defers_backup_cleanup() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(String::from_utf8_lossy(&output.stdout).contains("Updated Verslot"));
-    assert!(String::from_utf8_lossy(&output.stderr).contains("cleanup is pending"));
+    assert!(
+        output.stderr.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert!(
         fixture
             .root
@@ -412,28 +421,90 @@ fn windows_running_old_generation_allows_update_and_defers_backup_cleanup() {
     fixture.shim("verslot").arg("--version").assert().success();
     drop(running.stdin.take());
     assert!(running.wait().unwrap().success());
-    // A delayed helper for a different generation must leave this backup alone.
-    fixture
-        .shim("verslot")
-        .arg("__self-update-cleanup")
-        .arg(fixture.root.join("tmp/earlier-operation"))
-        .arg(fs::read_to_string(fixture.root.join("shims/.verslot-shims")).unwrap())
-        .assert()
-        .success()
-        .stderr("");
-    assert!(
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let output = fixture
+            .shim("verslot")
+            .args(["setup", "--no-path"])
+            .output()
+            .unwrap();
+        if output.status.success() {
+            assert!(output.stderr.is_empty());
+            break;
+        }
+        assert!(String::from_utf8_lossy(&output.stderr).contains("busy"));
+        assert!(Instant::now() < deadline, "cleanup never released the lock");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!fixture.root.join(".shims-previous").exists());
+    assert!(!prepared.operation.exists());
+    fixture.finish();
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_cleanup_helper_stays_silent_and_preserves_locked_unsafe_or_stale_backups() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let fixture = Fixture::new();
+    fixture.setup();
+    let shims = fixture.root.join("shims");
+    let backup = fixture.root.join(".shims-previous");
+    fs::create_dir(&backup).unwrap();
+    for entry in fs::read_dir(&shims).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), backup.join(entry.file_name())).unwrap();
+    }
+    let receipt = fs::read_to_string(backup.join(".verslot-shims")).unwrap();
+    let cleanup = |expected: &str| {
         fixture
-            .root
-            .join(".shims-previous/.verslot-shims")
-            .is_file()
+            .shim("verslot")
+            .arg("__self-update-cleanup")
+            .arg(fixture.root.join("tmp/earlier-operation"))
+            .arg(expected)
+            .assert()
+            .success()
+            .stdout("")
+            .stderr("");
+    };
+    let executable = backup.join("verslot.exe");
+    let original = fs::read(&executable).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1) // FILE_SHARE_READ: allow validation, but deny deletion.
+        .open(&executable)
+        .unwrap();
+    cleanup(&receipt);
+    assert_eq!(fs::read(&executable).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(backup.join(".verslot-shims")).unwrap(),
+        receipt
     );
+    drop(lock);
+
+    // A delayed helper must leave a different generation untouched.
+    cleanup(&receipt.replace("verslot-shims-v2", "verslot-shims-v1"));
+    assert_eq!(fs::read(&executable).unwrap(), original);
+
+    fs::write(backup.join("notes"), b"preserve unknown backup contents").unwrap();
+    cleanup(&receipt);
+    assert_eq!(fs::read(&executable).unwrap(), original);
+    assert_eq!(
+        fs::read(backup.join("notes")).unwrap(),
+        b"preserve unknown backup contents"
+    );
+    fs::remove_file(backup.join("notes")).unwrap();
+    fs::write(backup.join(".verslot-shims"), b"invalid receipt").unwrap();
+    cleanup(&receipt);
+    assert_eq!(fs::read(&executable).unwrap(), original);
+    fs::write(backup.join(".verslot-shims"), &receipt).unwrap();
     fixture
         .shim("verslot")
         .args(["setup", "--no-path"])
         .assert()
-        .success();
-    assert!(!fixture.root.join(".shims-previous").exists());
-    assert!(!prepared.operation.exists());
+        .success()
+        .stderr("");
+    assert!(!backup.exists());
     fixture.finish();
 }
 
