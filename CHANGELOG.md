@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.15.0 — 2026-12-31
+
+### Features
+
+- **cli** configure PATH during setup and improve shim and version feedback (#106)
+
+### Bug Fixes
+
+- **windows** clean up old shims after the self-update parent exits (#103)
+
 ## v0.14.0 — 2026-12-30
 
 ### Features
