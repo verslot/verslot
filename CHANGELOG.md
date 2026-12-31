@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.15.1 — 2026-12-31
+
+### Bug Fixes
+
+- **windows** silence deferred self-update cleanup (#108)
+
 ## v0.15.0 — 2026-12-31
 
 ### Features
