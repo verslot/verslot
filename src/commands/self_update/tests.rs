@@ -303,6 +303,123 @@ fn preparation_failure_cleans_temporary_files_and_preserves_the_installation() {
 }
 
 #[test]
+fn an_up_to_date_update_retries_pending_cleanup_without_republishing_shims() {
+    let fixture = Fixture::new();
+    let executable = fixture.install();
+    let shims = fixture.root.join("shims");
+    let receipt = fs::read(shims.join(".verslot-shims")).unwrap();
+    let backup = fixture.root.join(".shims-previous");
+    fs::create_dir(&backup).unwrap();
+    // A previous attempt may already have removed all executable links.
+    fs::write(backup.join(".verslot-shims"), &receipt).unwrap();
+    let operation = fixture.operation();
+    let current = env!("CARGO_PKG_VERSION");
+    let (agent, requests) = offline_agent(vec![response(
+        metadata(current, release::current_target().unwrap())
+            .to_string()
+            .as_bytes(),
+    )]);
+
+    update_installed_at(&fixture.root, &executable, &agent).unwrap();
+
+    assert!(!backup.exists());
+    assert!(!operation.exists());
+    assert_eq!(fs::read(shims.join(".verslot-shims")).unwrap(), receipt);
+    assert_eq!(fs::read(executable).unwrap(), b"old executable");
+    assert_eq!(
+        *requests.lock().unwrap(),
+        ["https://api.github.com/repos/verslot/verslot/releases/latest"]
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn an_up_to_date_update_keeps_a_locked_backup_and_cleans_it_after_release() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let fixture = Fixture::new();
+    let executable = fixture.install();
+    let receipt = fs::read(fixture.root.join("shims/.verslot-shims")).unwrap();
+    let backup = fixture.root.join(".shims-previous");
+    fs::create_dir(&backup).unwrap();
+    let previous = backup.join(executable_name("verslot"));
+    fs::copy(&executable, &previous).unwrap();
+    fs::write(backup.join(".verslot-shims"), &receipt).unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&previous)
+        .unwrap();
+    let metadata = metadata(
+        env!("CARGO_PKG_VERSION"),
+        release::current_target().unwrap(),
+    );
+    let (agent, requests) = offline_agent(vec![
+        response(metadata.to_string().as_bytes()),
+        response(metadata.to_string().as_bytes()),
+    ]);
+
+    update_installed_at(&fixture.root, &executable, &agent).unwrap();
+    assert_eq!(fs::read(&previous).unwrap(), b"old executable");
+    assert_eq!(fs::read(backup.join(".verslot-shims")).unwrap(), receipt);
+    drop(lock);
+    update_installed_at(&fixture.root, &executable, &agent).unwrap();
+    assert!(!backup.exists());
+    assert_eq!(fs::read(executable).unwrap(), b"old executable");
+    assert_eq!(requests.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn update_cleanup_preserves_an_unowned_backup_and_obeys_the_storage_lock() {
+    let fixture = Fixture::new();
+    let executable = fixture.install();
+    let backup = fixture.root.join(".shims-previous");
+    fs::create_dir(&backup).unwrap();
+    fs::write(backup.join("notes"), b"preserve user files").unwrap();
+    let (agent, requests) = offline_agent(Vec::new());
+    let lock = acquire_exclusive_lock(&fixture.root).unwrap();
+    assert!(
+        update_installed_at(&fixture.root, &executable, &agent)
+            .unwrap_err()
+            .contains("busy")
+    );
+    drop(lock);
+    assert!(update_installed_at(&fixture.root, &executable, &agent).is_err());
+    assert_eq!(
+        fs::read(backup.join("notes")).unwrap(),
+        b"preserve user files"
+    );
+    assert_eq!(fs::read(executable).unwrap(), b"old executable");
+    assert!(requests.lock().unwrap().is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn cleanup_helper_spawn_failure_keeps_the_foreground_warnings() {
+    let fixture = Fixture::new();
+    let warnings = || {
+        vec![
+            CleanupWarning::PreviousShim {
+                path: ".shims-previous/verslot.exe".into(),
+                error: "Access denied".into(),
+                code: Some(5),
+            },
+            CleanupWarning::Update {
+                path: "tmp/previous-operation".into(),
+                error: "locked candidate".into(),
+                after_child: false,
+            },
+        ]
+    };
+    let mut actual = warnings();
+    defer_cleanup(
+        &mut actual,
+        &mut Command::new(fixture.root.join("missing-helper.exe")),
+    );
+    assert_eq!(actual, warnings());
+}
+
+#[test]
 fn updater_process_fixture() {
     let Some(root) = std::env::var_os("VERSLOT_SELF_UPDATE_TEST_ROOT") else {
         return;

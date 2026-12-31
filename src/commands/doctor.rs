@@ -131,6 +131,7 @@ pub(crate) fn write_report(
             if let Some(tty) = &mut report.terminal {
                 tty.directories = Some((display_path(storage.root()), display_path(&shims)));
             }
+            report_previous_shim_cleanup(&mut report, storage.root())?;
             let directory = report_shim_directory(&mut report, &shims, path)?;
             let selections = report_selections(&mut report, storage, &discovery, cwd.is_ok())?;
             (Some(shims), directory, selections)
@@ -259,6 +260,18 @@ pub(crate) fn write_report(
     }
     report.output.flush()?;
     Ok(report.failed)
+}
+
+fn report_previous_shim_cleanup(report: &mut Report<'_>, root: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(root.join(".shims-previous")) {
+        Ok(_) => report.warning(format_args!(
+            "Previous shim cleanup is pending\nClose related processes and run verslot setup --no-path."
+        )),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => report.error(format_args!(
+            "Cannot check previous shim cleanup ({error}). Check storage access and retry."
+        )),
+    }
 }
 
 fn report_shim_directory(

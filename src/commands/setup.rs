@@ -422,7 +422,14 @@ pub(crate) fn validate_owned_directory(
     Ok(receipt)
 }
 
-fn cleanup_previous_shims(root: &Path, directory: &Path) -> io::Result<Option<CleanupWarning>> {
+pub(super) fn cleanup_previous_shims(
+    root: &Path,
+    directory: &Path,
+) -> io::Result<Option<CleanupWarning>> {
+    match fs::symlink_metadata(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
     let receipt = validate_owned_directory(root, directory, true)?;
     remove_previous_shims(directory, &receipt)
 }

@@ -132,6 +132,42 @@ fn configured_environments_without_selected_tools_are_healthy() {
 }
 
 #[test]
+fn pending_shim_cleanup_is_a_read_only_warning_in_the_default_report() {
+    let fixture = Fixture::new();
+    fixture.setup();
+    let shims = fixture.root.join("shims");
+    let backup = fixture.root.join(".shims-previous");
+    fs::create_dir(&backup).unwrap();
+    fs::write(backup.join("notes"), b"preserve unknown backup contents").unwrap();
+    let receipt = fs::read(shims.join(".verslot-shims")).unwrap();
+    let lock = fs::read(fixture.root.join(".mutation.lock")).unwrap();
+
+    for verbose in [false, true] {
+        let mut command = doctor(&fixture, &[&shims]);
+        if verbose {
+            command.arg("--verbose");
+        }
+        command
+            .assert()
+            .success()
+            .stderr("")
+            .stdout(predicate::str::contains(concat!(
+                "   Warning: Previous shim cleanup is pending\n",
+                "   Close related processes and run verslot setup --no-path.\n"
+            )))
+            .stdout(predicate::str::contains("No issues found").not());
+        assert_eq!(fs::read_dir(&backup).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(backup.join("notes")).unwrap(),
+            b"preserve unknown backup contents"
+        );
+        assert_eq!(fs::read(shims.join(".verslot-shims")).unwrap(), receipt);
+        assert_eq!(fs::read(fixture.root.join(".mutation.lock")).unwrap(), lock);
+    }
+    fixture.finish();
+}
+
+#[test]
 fn unselecting_the_last_tool_keeps_doctor_healthy() {
     let fixture = Fixture::new();
     select_node_with_bundles(&fixture);
